@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { proposalStatuses } from "@/lib/proposal-status";
@@ -22,10 +23,11 @@ export function ProposalList({
         {proposals.map((proposal) => {
           const status = proposalStatuses[proposal.status];
           return (
-            <li
-              key={proposal.id}
-              className="flex flex-col gap-2 p-4 md:flex-row md:items-center md:gap-4"
-            >
+            <li key={proposal.id}>
+              <Link
+                href={`/proposals/${proposal.id}`}
+                className="flex flex-col gap-2 p-4 hover:bg-accent-soft md:flex-row md:items-center md:gap-4"
+              >
               <div className="min-w-0 flex-1 wrap-anywhere">
                 <p className="font-medium">
                   {proposal.company_name || "No company yet"}
@@ -45,6 +47,7 @@ export function ProposalList({
                   Updated {date.format(new Date(proposal.updated_at))}
                 </p>
               </div>
+              </Link>
             </li>
           );
         })}

@@ -106,18 +106,29 @@ begin
   perform test.ok(p.status = 'draft', 'editing after requested changes returns to draft');
   perform public.transition_proposal(sales, p.id, 'pending_approval');
 
+  -- An admin's edits during review keep it in the queue.
+  p := public.save_proposal(admin, p.id, 5, 'fields_edit', p_fields => '{"client_name": "Ada O"}');
+  perform test.ok(p.status = 'pending_approval' and p.version = 6 and p.owner_id = sales,
+    'admin field edit keeps it pending');
+  p := public.save_proposal(admin, p.id, 6, 'manual_edit', p_content => '{"project_scope": "z"}');
+  perform test.ok(p.status = 'pending_approval' and p.version = 7,
+    'admin content edit keeps it pending');
   perform test.throws(format(
-    'select public.transition_proposal(%L, %L, %L, p_version => 5)', sales, p.id, 'approved'),
+    'select public.transition_proposal(%L, %L, %L, p_version => 5)', admin, p.id, 'approved'),
+    'PT409', 'approval of the version before the edits');
+
+  perform test.throws(format(
+    'select public.transition_proposal(%L, %L, %L, p_version => 7)', sales, p.id, 'approved'),
     'PT403', 'salesperson cannot approve');
   perform test.throws(format(
-    'select public.transition_proposal(%L, %L, %L, p_version => 4)', admin, p.id, 'approved'),
+    'select public.transition_proposal(%L, %L, %L, p_version => 6)', admin, p.id, 'approved'),
     'PT409', 'stale approval');
-  p := public.transition_proposal(admin, p.id, 'approved', p_version => 5);
-  perform test.ok(p.approved_version = 5 and p.approved_by = admin and p.approved_at is not null,
+  p := public.transition_proposal(admin, p.id, 'approved', p_version => 7);
+  perform test.ok(p.approved_version = 7 and p.approved_by = admin and p.approved_at is not null,
     'approval is recorded');
 
   perform test.throws(format(
-    'select public.save_proposal(%L, %L, 5, %L, p_content => %L)', admin, p.id, 'manual_edit', '{}'),
+    'select public.save_proposal(%L, %L, 7, %L, p_content => %L)', admin, p.id, 'manual_edit', '{}'),
     'PT409', 'content is locked after approval');
   perform test.throws(format(
     'select public.transition_proposal(%L, %L, %L)', admin, p.id, 'sending'),

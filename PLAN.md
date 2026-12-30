@@ -52,7 +52,8 @@ draft -> pending_approval -> approved -> sending -> sent
 
 Rules:
 - Only an admin can approve. The server checks the role from the database, not from the request.
-- Approval applies to one specific version. When a salesperson edits a pending proposal it returns to `draft`. When an admin edits it during review it stays `pending_approval`, and approval must name the new version.
+- Approval applies to one specific version. When a salesperson edits a pending proposal it returns to `draft`. When an admin edits it during review it stays `pending_approval`, and approval must name the new version. Both cover the intake fields as well as the content. Saving with nothing changed changes nothing.
+- Only `draft`, `pending_approval` and `changes_requested` proposals can be edited. Every later status is read-only, including `pdf_failed` and `email_failed`.
 - Content is locked after approval.
 - The move to `sending` is atomic, so a double click cannot send two emails.
 - If the app cannot confirm whether an email went out, the proposal stays in `sending` and shows "delivery unknown". An admin checks the mailbox before retrying.

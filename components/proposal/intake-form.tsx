@@ -1,0 +1,289 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import {
+  useId,
+  useLayoutEffect,
+  useState,
+  useTransition,
+  type FormEvent,
+} from "react";
+import { saveIntake } from "@/app/(app)/proposals/actions";
+import { Badge } from "@/components/ui/badge";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Field, TextareaField } from "@/components/ui/input";
+import { PageHeader } from "@/components/ui/page-header";
+import {
+  intakeFields,
+  missingForGeneration,
+  validateIntake,
+  type IntakeErrors,
+  type IntakeInput,
+  type IntakeKey,
+} from "@/lib/intake";
+import {
+  isEditable,
+  proposalStatuses,
+  type ProposalStatus,
+} from "@/lib/proposal-status";
+
+const groups: { title: string; keys: IntakeKey[] }[] = [
+  { title: "Client", keys: ["client_name", "client_email", "company_name"] },
+  { title: "The call", keys: ["date_of_call", "salesperson_name"] },
+  {
+    title: "Proposal",
+    keys: [
+      "client_needs_summary",
+      "project_scope",
+      "goals_and_objectives",
+      "recommended_services",
+      "proposed_timeline",
+      "estimated_pricing",
+    ],
+  },
+];
+
+type Props = {
+  /** Null until the first save. */
+  id: string | null;
+  version: number;
+  status: ProposalStatus;
+  values: IntakeInput;
+  isAdmin: boolean;
+};
+
+const same = (a: IntakeInput, b: IntakeInput) =>
+  intakeFields.every(({ key }) => a[key] === b[key]);
+
+export function IntakeForm(props: Props) {
+  const { id, status, isAdmin } = props;
+  const router = useRouter();
+  // Hidden pages stay in the document, so ids must not repeat between them.
+  const uid = useId();
+  const formId = `${uid}-intake`;
+
+  // What the database holds, as far as this form knows.
+  const [saved, setSaved] = useState({
+    version: props.version,
+    values: props.values,
+  });
+  const [values, setValues] = useState(props.values);
+  const [errors, setErrors] = useState<IntakeErrors>({});
+  const [failure, setFailure] = useState<string>();
+  const [notice, setNotice] = useState<string>();
+  const [pending, startTransition] = useTransition();
+
+  const dirty = !same(values, saved.values);
+
+  // Someone else saved since. Take their version unless there is typing to lose;
+  // then the next save is refused as stale.
+  if (props.version > saved.version && !dirty) {
+    setSaved({ version: props.version, values: props.values });
+    setValues(props.values);
+  }
+
+  // Next keeps this page's state when you leave; old messages should not return.
+  useLayoutEffect(
+    () => () => {
+      setNotice(undefined);
+      setFailure(undefined);
+    },
+    [],
+  );
+
+  const editable = isEditable(status);
+  const missing = missingForGeneration(values);
+
+  function change(key: IntakeKey, value: string) {
+    setValues((previous) => ({ ...previous, [key]: value }));
+    setErrors((previous) => ({ ...previous, [key]: undefined }));
+    setNotice(undefined);
+  }
+
+  function showErrors(found: IntakeErrors) {
+    setErrors(found);
+    setFailure("Not saved. Correct the fields marked below.");
+    const first = intakeFields.find(({ key }) => found[key]);
+    if (first) document.getElementById(`${uid}-${first.key}`)?.focus();
+  }
+
+  function submit(event: FormEvent) {
+    // Not a form action: React would reset the fields after it.
+    event.preventDefault();
+    if (pending) return;
+    setFailure(undefined);
+    setNotice(undefined);
+
+    const checked = validateIntake(values);
+    if (!checked.ok) return showErrors(checked.errors);
+    setErrors({});
+
+    const submitted = values;
+    startTransition(async () => {
+      let result;
+      try {
+        result = await saveIntake({
+          id,
+          version: saved.version,
+          values: submitted,
+        });
+      } catch {
+        setFailure(
+          "Could not reach the server, so the save is not confirmed. Check your connection and try again.",
+        );
+        return;
+      }
+
+      if (result.status === "invalid") return showErrors(result.errors);
+      if (result.status === "error") return setFailure(result.message);
+
+      if (id === null) {
+        // Leave the "new" form empty for next time.
+        setValues(props.values);
+        router.push(`/proposals/${result.id}`);
+        return;
+      }
+      setSaved({ version: result.version, values: result.values });
+      // Keep anything typed while the save was running.
+      setValues((latest) => (same(latest, submitted) ? result.values : latest));
+      setNotice(result.status === "saved" ? "Saved." : "No changes to save.");
+    });
+  }
+
+  const state = proposalStatuses[status];
+
+  return (
+    <>
+      <PageHeader
+        title={id ? saved.values.company_name || "Proposal" : "New proposal"}
+        action={
+          <div className="flex flex-wrap items-center gap-3">
+            {id && <Badge tone={state.tone}>{state.label}</Badge>}
+            {editable && (
+              <>
+                <p role="status" className="text-muted">
+                  {dirty ? "Unsaved changes" : notice}
+                </p>
+                <Button type="submit" form={formId} disabled={pending}>
+                  {pending
+                    ? "Saving…"
+                    : status === "draft"
+                      ? "Save draft"
+                      : "Save changes"}
+                </Button>
+              </>
+            )}
+          </div>
+        }
+      />
+
+      {failure && (
+        <p role="alert" className="rounded-control bg-danger-soft p-3 text-danger">
+          {failure}
+        </p>
+      )}
+
+      {!editable && (
+        <Card className="p-4">
+          This proposal is {state.label.toLowerCase()}, so its details can no
+          longer be changed.
+        </Card>
+      )}
+      {status === "pending_approval" && (
+        <Card className="p-4">
+          {isAdmin
+            ? "Under review. Your changes keep it in the approval queue."
+            : "Waiting for approval. Saving a change sends it back to draft, and it will need submitting again."}
+        </Card>
+      )}
+
+      {editable && (
+        <Card className="flex flex-col gap-2 p-4" aria-live="polite">
+          {missing.length === 0 ? (
+            <p className="font-medium">
+              All the fields needed to generate are filled in.
+            </p>
+          ) : (
+            <>
+              <h2 className="font-medium">Needed before generating</h2>
+              <ul className="flex flex-wrap gap-2">
+                {missing.map((field) => (
+                  <li key={field.key}>
+                    <a
+                      href={`#${uid}-${field.key}`}
+                      className="text-accent underline"
+                    >
+                      {field.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+              <p className="text-muted">
+                You can save a draft without them.
+              </p>
+            </>
+          )}
+        </Card>
+      )}
+
+      <form
+        id={formId}
+        onSubmit={submit}
+        noValidate
+        className="flex flex-col gap-4"
+      >
+        {groups.map((group) => (
+          <Card key={group.title} className="p-4">
+            <fieldset className="grid min-w-0 gap-4 md:grid-cols-2">
+              <legend className="float-left col-span-full text-base font-semibold">
+                {group.title}
+              </legend>
+              {group.keys.map((key) => {
+                const field = intakeFields.find((f) => f.key === key)!;
+                const needed = editable && missing.includes(field);
+                const shared = {
+                  id: `${uid}-${key}`,
+                  name: key,
+                  label: field.label,
+                  value: values[key],
+                  error: errors[key],
+                  readOnly: !editable,
+                  hint: needed
+                    ? [("hint" in field && field.hint) || "", "Needed to generate."]
+                        .filter(Boolean)
+                        .join(" ")
+                    : "hint" in field
+                      ? field.hint
+                      : undefined,
+                };
+                return field.kind === "multiline" ? (
+                  <div key={key} className="col-span-full">
+                    <TextareaField
+                      {...shared}
+                      onChange={(e) => change(key, e.target.value)}
+                    />
+                  </div>
+                ) : (
+                  <Field
+                    key={key}
+                    {...shared}
+                    type={field.kind}
+                    autoComplete="off"
+                    onChange={(e) => change(key, e.target.value)}
+                  />
+                );
+              })}
+            </fieldset>
+          </Card>
+        ))}
+      </form>
+
+      <div>
+        <ButtonLink href="/proposals" variant="ghost">
+          Back to proposals
+        </ButtonLink>
+      </div>
+    </>
+  );
+}

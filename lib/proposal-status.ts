@@ -12,3 +12,12 @@ export const proposalStatuses = {
 } as const satisfies Record<string, { label: string; tone: BadgeTone }>;
 
 export type ProposalStatus = keyof typeof proposalStatuses;
+
+/** The statuses save_proposal accepts. Everything after them is read-only. */
+export function isEditable(status: ProposalStatus) {
+  return (
+    status === "draft" ||
+    status === "pending_approval" ||
+    status === "changes_requested"
+  );
+}

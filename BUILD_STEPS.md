@@ -96,8 +96,10 @@ docs/intake-form-fields.md, with one shared validation schema used by browser
 and server. Drafts save with missing fields. Generation requires the fields
 marked required in PLAN.md section 7; timeline and pricing are optional.
 Saving any field change bumps the version, stores a snapshot and writes a log
-row. A change to a pending proposal returns it to draft. Approved, sending
-and sent proposals are read-only. Add unit tests.
+row. A salesperson's change to a pending proposal returns it to draft; an
+admin's change keeps it pending_approval (change save_proposal in a new
+migration and add a database test). Approved and later proposals, including
+pdf_failed and email_failed, are read-only. Add unit tests.
 ```
 
 **Check:** a partial draft saves and reopens. Missing required fields are named clearly.
@@ -127,9 +129,7 @@ Do Step 6. Add manual editing for the four Claude-written sections and
 "Regenerate" with an optional instruction for each, using Prompt C. Merge only
 the requested section. Each change creates a new version. Reject a save if
 the version changed since the page loaded. Add a test proving the other
-sections are identical after regeneration. An admin editing a pending proposal
-keeps it pending_approval (a salesperson's edit still returns it to draft):
-change save_proposal in a new migration and add a database test.
+sections are identical after regeneration.
 ```
 
 **Check:** regenerate Deliverables and compare the other sections.

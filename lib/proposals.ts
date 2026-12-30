@@ -1,4 +1,6 @@
 import "server-only";
+import { z } from "zod";
+import { intakeFields, type IntakeValues } from "@/lib/intake";
 import type { ProposalStatus } from "@/lib/proposal-status";
 import { searchFilter } from "@/lib/search";
 import { createClient } from "@/lib/supabase/server";
@@ -49,4 +51,27 @@ export async function listPendingApprovals(): Promise<ProposalRow[]> {
     throw new Error(`Listing approvals failed: ${error.code} ${error.message}`);
   }
   return data as unknown as ProposalRow[];
+}
+
+export type Proposal = IntakeValues & {
+  id: string;
+  status: ProposalStatus;
+  version: number;
+};
+
+/** Null when it does not exist or this user may not see it. */
+export async function getProposal(id: string): Promise<Proposal | null> {
+  // Anything else would be a database error rather than "not found".
+  if (!z.guid().safeParse(id).success) return null;
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("proposals")
+    .select(["id", "status", "version", ...intakeFields.map((f) => f.key)].join())
+    .eq("id", id)
+    .maybeSingle();
+  if (error) {
+    throw new Error(`Reading the proposal failed: ${error.code} ${error.message}`);
+  }
+  return data as unknown as Proposal | null;
 }
