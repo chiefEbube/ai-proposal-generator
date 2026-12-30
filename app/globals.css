@@ -1,26 +1,90 @@
 @import "tailwindcss";
 
+/*
+ * Design tokens. This file is the Tailwind config (Tailwind 4 is CSS-first).
+ * One neutral palette, one accent, and red for errors only.
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+  color-scheme: light dark;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --canvas: #fafafa;
+  --surface: #ffffff;
+  --ink: #18181b;
+  --muted: #5f5f68;
+  --line: #e4e4e7;
+  --line-strong: #8b8b94;
+  --accent: #4338ca;
+  --accent-hover: #3730a3;
+  --accent-ink: #ffffff;
+  --accent-soft: #eef2ff;
+  --danger: #b91c1c;
+  --danger-soft: #fef2f2;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --canvas: #101012;
+    --surface: #19191c;
+    --ink: #ededf0;
+    --muted: #a5a5ae;
+    --line: #2e2e33;
+    --line-strong: #6b6b74;
+    --accent: #a5b4fc;
+    --accent-hover: #c7d2fe;
+    --accent-ink: #17163b;
+    --accent-soft: #25244a;
+    --danger: #fca5a5;
+    --danger-soft: #3b1618;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* Remove Tailwind's defaults, so only the tokens below exist. */
+@theme {
+  --color-*: initial;
+  --radius-*: initial;
+  --text-*: initial;
+
+  --spacing: 0.25rem;
+
+  --radius-control: 0.375rem;
+  --radius-card: 0.5rem;
+  --radius-pill: 999px;
+
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
+}
+
+@layer base {
+  body {
+    background: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-sans);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
 }

@@ -62,16 +62,29 @@ proposal_log append-only. Add a seed script for one admin and one salesperson.
 
 ## Step 3: Sign-in and app shell
 
-**Goal:** two roles can sign in and see only what they should.
+**Goal:** two roles can sign in and see only what they should, inside a calm, functional interface.
 
 ```
-Do Step 3. Add Supabase Auth email and password login with no public sign-up,
-logout, protected routes, a server helper that reads the role from the
-database, and a layout with navigation. Add a proposals list page with status
-badges and a "New proposal" button. Keep the UI clean and responsive.
+Do Step 3. Set up the frontend before building screens.
+
+Design system: define colour, spacing, type and radius tokens once in the
+Tailwind config and CSS variables. Use one sans-serif typeface and one neutral
+palette with a single accent colour. Use the shared button, input, badge and
+card components everywhere; no one-off styles. Support light and dark mode.
+
+Build: Supabase Auth email and password sign-in with no public sign-up, logout,
+protected routes, a server helper that reads the role from the database, and a
+layout with a sidebar (desktop) that becomes a top bar with a menu (mobile).
+Add a proposals list with status badges, a search box, and a "New proposal"
+button. Add an admin-only Approvals queue of proposals pending approval.
+Include empty, loading and error states.
+
+Usability: forms show errors beside the field, the primary action is always
+visible, and the layout works at 360px width. Keep it quiet and professional,
+like a business tool, not a marketing page.
 ```
 
-**Check:** both seeded users can sign in. Signed-out visitors are redirected.
+**Check:** both seeded users can sign in. Signed-out visitors are redirected. Every page works at 360px and on desktop, and a salesperson cannot see the admin-only navigation.
 
 ## Step 4: Intake form and drafts
 
@@ -114,7 +127,9 @@ Do Step 6. Add manual editing for the four Claude-written sections and
 "Regenerate" with an optional instruction for each, using Prompt C. Merge only
 the requested section. Each change creates a new version. Reject a save if
 the version changed since the page loaded. Add a test proving the other
-sections are identical after regeneration.
+sections are identical after regeneration. An admin editing a pending proposal
+keeps it pending_approval (a salesperson's edit still returns it to draft):
+change save_proposal in a new migration and add a database test.
 ```
 
 **Check:** regenerate Deliverables and compare the other sections.
@@ -152,7 +167,7 @@ proposals.
 
 ```
 Do Step 9. Add submit for approval, admin approve, and request changes with a
-comment. Approval must name the version the admin viewed and fail if it is
+comment, which the owner sees on the proposal page. Approval must name the version the admin viewed and fail if it is
 stale. If [To be confirmed] remains, require an explicit tick. On approval:
 generate and store the PDF, move atomically to sending, email it with the PDF
 using docs/client-email-template.md (link line changed to mention the

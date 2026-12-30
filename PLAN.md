@@ -33,9 +33,11 @@ All writes go through server routes. API keys never reach the browser.
 | Route | Purpose | Who |
 |---|---|---|
 | `/login` | Sign in | All |
+| `/proposals` | List and search proposals | Salesperson (own), admin (all) |
+| `/approvals` | Queue of proposals waiting for review | Admin |
 | `/proposals/new` | Step 1 notes (optional), step 2 intake form | Salesperson, admin |
 | `/proposals/[id]` | Edit, regenerate, preview PDF, submit | Salesperson (own), admin |
-| `/proposals/[id]` (pending) | Approve or request changes | Admin |
+| `/proposals/[id]` (pending) | Edit the content, send feedback (request changes) or approve | Admin |
 | `/log` | Central log and CSV export | Salesperson (own), admin (all) |
 
 ## 4. Status flow
@@ -50,7 +52,7 @@ draft -> pending_approval -> approved -> sending -> sent
 
 Rules:
 - Only an admin can approve. The server checks the role from the database, not from the request.
-- Approval applies to one specific version. Editing a pending proposal returns it to `draft`.
+- Approval applies to one specific version. When a salesperson edits a pending proposal it returns to `draft`. When an admin edits it during review it stays `pending_approval`, and approval must name the new version.
 - Content is locked after approval.
 - The move to `sending` is atomic, so a double click cannot send two emails.
 - If the app cannot confirm whether an email went out, the proposal stays in `sending` and shows "delivery unknown". An admin checks the mailbox before retrying.
