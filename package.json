@@ -10,9 +10,11 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:db": "tsx scripts/test-db.ts",
     "check:supabase": "tsx scripts/check-supabase.ts",
     "check:claude": "tsx scripts/check-claude.ts",
-    "check:gmail": "tsx scripts/check-gmail.ts"
+    "check:gmail": "tsx scripts/check-gmail.ts",
+    "seed": "tsx scripts/seed.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

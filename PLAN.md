@@ -104,8 +104,9 @@ create table proposals (
 create table proposal_versions (
   proposal_id   uuid not null references proposals(id),
   version       int not null,
-  content       jsonb not null,
-  change_type   text not null,   -- generate | regenerate | manual_edit
+  content       jsonb,           -- null until first generation
+  fields        jsonb not null,  -- snapshot of the 11 intake fields
+  change_type   text not null,   -- fields_edit | generate | regenerate | manual_edit
   section       text,
   created_by    uuid not null references profiles(id),
   created_at    timestamptz not null default now(),
