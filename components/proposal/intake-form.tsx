@@ -28,6 +28,7 @@ import {
   type IntakeInput,
   type IntakeKey,
 } from "@/lib/intake";
+import { prefill, type Suggestions } from "@/lib/notes/suggestions";
 import {
   isEditable,
   proposalStatuses,
@@ -58,7 +59,14 @@ type Props = {
   values: IntakeInput;
   isAdmin: boolean;
   hasContent?: boolean;
-  /** The generated proposal, shown below the form. */
+  /**
+   * Values suggested by meeting notes and not yet reviewed. Null when the
+   * pre-fill failed; left out when there is nothing to review.
+   */
+  suggestions?: Suggestions | null;
+  /** Called after the first save creates the proposal. */
+  onCreated?: () => void;
+  /** The notes and the generated proposal, shown below the form. */
   children?: ReactNode;
 };
 
@@ -77,7 +85,10 @@ export function IntakeForm(props: Props) {
     version: props.version,
     values: props.values,
   });
-  const [values, setValues] = useState(props.values);
+  // Suggestions start as unsaved changes, so saving them is the review.
+  const [values, setValues] = useState(() =>
+    prefill(props.values, props.suggestions ?? {}),
+  );
   const [errors, setErrors] = useState<IntakeErrors>({});
   const [failure, setFailure] = useState<string>();
   const [notice, setNotice] = useState<string>();
@@ -156,6 +167,7 @@ export function IntakeForm(props: Props) {
       if (id === null) {
         // Leave the "new" form empty for next time.
         setValues(props.values);
+        props.onCreated?.();
         router.push(`/proposals/${result.id}`);
         return;
       }
@@ -196,6 +208,14 @@ export function IntakeForm(props: Props) {
         ? "Save or discard your section edits before generating."
         : undefined;
   const state = proposalStatuses[status];
+
+  /** The suggestion still shown, unsaved and unchanged, in a field. */
+  const toReview = (key: IntakeKey) => {
+    const found = props.suggestions?.[key];
+    return found && !saved.values[key] && values[key] === found.value
+      ? found
+      : undefined;
+  };
 
   return (
     <>
@@ -243,6 +263,16 @@ export function IntakeForm(props: Props) {
           {isAdmin
             ? "Under review. Your changes keep it in the approval queue."
             : "Waiting for approval. Saving a change or generating again sends it back to draft, and it will need submitting again."}
+        </Card>
+      )}
+
+      {editable && props.suggestions !== undefined && (
+        <Card className="p-4">
+          {props.suggestions === null
+            ? "Your notes were saved, but the form could not be pre-filled from them. Fill it in yourself."
+            : intakeFields.some(({ key }) => toReview(key))
+              ? "Fields marked Review were filled from your notes and are not saved yet. Check each one, then save."
+              : "No fields from your notes are waiting for review."}
         </Card>
       )}
 
@@ -321,6 +351,7 @@ export function IntakeForm(props: Props) {
               {group.keys.map((key) => {
                 const field = intakeFields.find((f) => f.key === key)!;
                 const needed = editable && missing.includes(field);
+              const suggested = toReview(key);
                 const shared = {
                   id: `${uid}-${key}`,
                   name: key,
@@ -328,7 +359,12 @@ export function IntakeForm(props: Props) {
                   value: values[key],
                   error: errors[key],
                   readOnly: !editable || generating,
-                  hint: needed
+                  hint: suggested ? (
+                    <>
+                      <Badge tone="accent">Review</Badge> From your notes: “
+                      {suggested.passage}”
+                    </>
+                  ) : needed
                     ? [("hint" in field && field.hint) || "", "Needed to generate."]
                         .filter(Boolean)
                         .join(" ")

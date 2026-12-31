@@ -25,7 +25,7 @@ import {
   validateDraft,
   type DraftErrors,
 } from "@/lib/proposal/sections";
-import { getProposal } from "@/lib/proposals";
+import { getProposal, getSource } from "@/lib/proposals";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export type SaveResult =
@@ -195,7 +195,9 @@ export async function generateProposal(input: {
       return await refuse("PT400", "Some required fields are missing or invalid.");
     }
 
-    const result = await generateContent(checked.values);
+    // Read first: generating without the notes must not pass for success.
+    const source = await getSource(id);
+    const result = await generateContent(checked.values, source?.text);
     requestId = result.requestId;
     if (!result.ok) {
       await logFailure("generate_failed", result.code, result.message);
@@ -415,7 +417,9 @@ export async function regenerateProposalSection(input: {
       return failed(`${refused.message} ${KEPT}`);
     }
 
+    const source = await getSource(id);
     const result = await regenerateSection({
+      source: source?.text,
       values: checked.values,
       content: opened.content,
       section,

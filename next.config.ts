@@ -8,6 +8,11 @@ if (process.env.VERCEL) parseEnv(process.env);
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    // Meeting notes uploads: 4 MB files plus the multipart overhead, and under
+    // Vercel's 4.5 MB request limit. The default is 1 MB.
+    serverActions: { bodySizeLimit: "4.5mb" },
+  },
   turbopack: {
     rules: {
       "*.css": {

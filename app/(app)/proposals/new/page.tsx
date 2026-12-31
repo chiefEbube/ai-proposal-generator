@@ -1,17 +1,17 @@
 import type { Metadata } from "next";
-import { IntakeForm } from "@/components/proposal/intake-form";
+import { NewProposal } from "@/components/proposal/notes-step";
 import { requireUser } from "@/lib/auth";
 import { toInput } from "@/lib/intake";
 
 export const metadata: Metadata = { title: "New proposal · Koya Talent" };
 
+// Reading notes runs as a server action of this page and calls Claude.
+export const maxDuration = 300;
+
 export default async function NewProposalPage() {
   const user = await requireUser();
   return (
-    <IntakeForm
-      id={null}
-      version={0}
-      status="draft"
+    <NewProposal
       values={toInput({ salesperson_name: user.fullName })}
       isAdmin={user.role === "admin"}
     />

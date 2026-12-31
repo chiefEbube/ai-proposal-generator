@@ -3,6 +3,7 @@ import type { IntakeValues } from "@/lib/intake";
 import {
   GENERATE_SYSTEM,
   intakeBlock,
+  sourceBlocks,
   tagged,
 } from "@/lib/prompts/generate-proposal";
 import type { ProposalContent } from "@/lib/proposal/content";
@@ -22,14 +23,17 @@ export function regenerateMessage({
   content,
   section,
   instruction,
+  source,
 }: {
   values: IntakeValues;
   content: ProposalContent;
   section: SectionKey;
   instruction: string;
+  source?: string | null;
 }): string {
   return [
     intakeBlock(values),
+    ...sourceBlocks(source),
     tagged("current", content),
     tagged("target", sections[section].label),
     ...(instruction ? [tagged("instruction", instruction)] : []),

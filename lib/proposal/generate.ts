@@ -4,6 +4,8 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { z } from "zod";
 import { getEnv } from "@/lib/env";
 import type { IntakeValues } from "@/lib/intake";
+import { extractionSchema, type Extraction } from "@/lib/notes/suggestions";
+import { EXTRACT_SYSTEM, extractMessage } from "@/lib/prompts/extract-intake";
 import { GENERATE_SYSTEM, generateMessage } from "@/lib/prompts/generate-proposal";
 import {
   REGENERATE_SYSTEM,
@@ -35,13 +37,21 @@ export type Regeneration =
   | (Served & { patch: Partial<ProposalContent>; questions: string[] })
   | Failure;
 
-/** Prompt B: the whole proposal. */
+/** Prompt A: intake fields suggested by meeting notes. */
+export async function extractIntake(
+  source: string,
+): Promise<(Served & { data: Extraction }) | Failure> {
+  return askClaude(EXTRACT_SYSTEM, extractMessage(source), extractionSchema);
+}
+
+/** Prompt B: the whole proposal. Source is the meeting notes, if any. */
 export async function generateContent(
   values: IntakeValues,
+  source: string | null = null,
 ): Promise<Generation> {
   const reply = await askClaude(
     GENERATE_SYSTEM,
-    generateMessage(values),
+    generateMessage(values, source),
     generationSchema,
   );
   if (!reply.ok) return reply;
@@ -56,6 +66,7 @@ export async function regenerateSection(input: {
   content: ProposalContent;
   section: SectionKey;
   instruction: string;
+  source?: string | null;
 }): Promise<Regeneration> {
   const reply = await askClaude(
     REGENERATE_SYSTEM,

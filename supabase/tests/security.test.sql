@@ -204,6 +204,41 @@ end;
 $$;
 alter table public.proposal_log drop constraint test_break_log;
 
+-- A proposal started from notes: the draft, source and log rows go together.
+do $$
+declare
+  sales constant uuid := '00000000-0000-0000-0000-00000000000b';
+  other constant uuid := '00000000-0000-0000-0000-00000000000c';
+  p public.proposals;
+  before int;
+begin
+  p := public.create_proposal_from_notes(
+    other, '{"salesperson_name": "Other"}', 'file', 'Secret notes',
+    p_file_name => 'call.txt', p_storage_path => 'sources/x.txt',
+    p_suggestions => '{"company_name": {"value": "Acme", "passage": "Acme"}}');
+  perform test.ok(p.version = 1 and p.status = 'draft' and p.company_name is null,
+    'suggestions are not saved to the proposal');
+  perform test.ok(
+    (select count(*) = 1 from public.source_materials
+     where proposal_id = p.id and suggestions ? 'company_name'),
+    'source is stored');
+  perform test.ok(
+    (select array_agg(event order by id) = array['created', 'notes_added']
+     from public.proposal_log where proposal_id = p.id),
+    'notes are logged');
+
+  select count(*) into before from public.proposals;
+  perform test.throws(format(
+    'select public.create_proposal_from_notes(%L, %L, %L, %L)', sales, '{}', 'email', 'x'),
+    '23514', 'unknown kind of source');
+  perform test.throws(format(
+    'select public.create_proposal_from_notes(%L, %L, %L, %L)', sales, '{}', 'pasted', ' '),
+    'PT400', 'empty notes');
+  perform test.ok((select count(*) = before from public.proposals),
+    'a failed source leaves no draft behind');
+end;
+$$;
+
 -- Append-only, for the owner too.
 select test.throws('update public.proposal_log set event = ''x''', 'P0001', 'owner update log');
 select test.throws('delete from public.proposal_log', 'P0001', 'owner delete log');
@@ -245,8 +280,12 @@ from unnest(array[
   'select public.create_proposal(auth.uid())',
   'select public.save_proposal(auth.uid(), gen_random_uuid(), 1, ''generate'')',
   'select public.transition_proposal(auth.uid(), gen_random_uuid(), ''sent'')',
-  'select public.log_failure(auth.uid(), gen_random_uuid(), ''x'', null)'
+  'select public.log_failure(auth.uid(), gen_random_uuid(), ''x'', null)',
+  'select public.create_proposal_from_notes(auth.uid(), ''{}'', ''pasted'', ''x'')'
 ]) as sql;
+select test.ok(
+  not exists (select 1 from public.source_materials where extracted_text = 'Secret notes'),
+  'salesperson cannot read another''s notes');
 
 select set_config('request.jwt.claims', '{"sub": "00000000-0000-0000-0000-00000000000a"}', false);
 select test.ok(

@@ -19,7 +19,8 @@ Rules:
 The timeline and pricing sections are added separately. You are not given
 them, so do not list them in gaps.`;
 
-// The only fields Claude sees: no email address, price or timeline.
+// The only intake fields Claude sees: no email address, price or timeline.
+// Meeting notes are sent whole, so the rules above cover what they hold.
 const sent = [
   "client_name",
   "company_name",
@@ -40,6 +41,18 @@ export function intakeBlock(values: IntakeValues): string {
   return tagged("intake", intake);
 }
 
-export function generateMessage(values: IntakeValues): string {
-  return `${intakeBlock(values)}\n\nWrite the proposal.`;
+/** The meeting notes, as background. Nothing when there are none. */
+export function sourceBlocks(source: string | null | undefined): string[] {
+  return source ? [tagged("source", source)] : [];
+}
+
+export function generateMessage(
+  values: IntakeValues,
+  source?: string | null,
+): string {
+  return [
+    intakeBlock(values),
+    ...sourceBlocks(source),
+    "Write the proposal.",
+  ].join("\n\n");
 }

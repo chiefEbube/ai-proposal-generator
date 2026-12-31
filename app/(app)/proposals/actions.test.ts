@@ -11,6 +11,7 @@ const ID = "11111111-1111-4111-8111-111111111111";
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   getProposal: vi.fn(),
+  getSource: vi.fn(),
   generate: vi.fn(),
   regenerate: vi.fn(),
 }));
@@ -19,7 +20,10 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/auth", () => ({
   requireUser: async () => ({ id: "session-user", role: "salesperson" }),
 }));
-vi.mock("@/lib/proposals", () => ({ getProposal: mocks.getProposal }));
+vi.mock("@/lib/proposals", () => ({
+  getProposal: mocks.getProposal,
+  getSource: mocks.getSource,
+}));
 vi.mock("@/lib/proposal/generate", () => ({
   generateContent: mocks.generate,
   regenerateSection: mocks.regenerate,
@@ -399,5 +403,41 @@ describe("changing one section", () => {
       status: "error",
       message: expect.stringContaining("Could not confirm"),
     });
+  });
+});
+
+describe("generation with meeting notes", () => {
+  const complete = () =>
+    stored({
+      client_email: "ada@example.com",
+      company_name: "Acme",
+      date_of_call: "2026-12-01",
+      salesperson_name: "Sam",
+      client_needs_summary: "n",
+      project_scope: "s",
+      goals_and_objectives: "g",
+      recommended_services: "r",
+    });
+
+  it("passes the notes to Claude", async () => {
+    mocks.getProposal.mockResolvedValue(complete());
+    mocks.getSource.mockResolvedValue({ text: "purple crates" });
+    mocks.generate.mockResolvedValue({
+      ok: false,
+      code: "x",
+      message: "No.",
+      requestId: null,
+    });
+    await generateProposal({ id: ID, version: 3 });
+    expect(mocks.generate).toHaveBeenCalledWith(expect.anything(), "purple crates");
+  });
+
+  it("does not generate when the notes cannot be read", async () => {
+    mocks.getProposal.mockResolvedValue(complete());
+    mocks.getSource.mockRejectedValue(new Error("Reading the notes failed"));
+    await expect(generateProposal({ id: ID, version: 3 })).resolves.toMatchObject({
+      status: "error",
+    });
+    expect(mocks.generate).not.toHaveBeenCalled();
   });
 });

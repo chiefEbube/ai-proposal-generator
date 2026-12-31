@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { intakeFields, type IntakeValues } from "@/lib/intake";
+import { readSuggestions, type Suggestions } from "@/lib/notes/suggestions";
 import type { ProposalStatus } from "@/lib/proposal-status";
 import { searchFilter } from "@/lib/search";
 import { createClient } from "@/lib/supabase/server";
@@ -86,4 +87,34 @@ export async function getProposal(id: string): Promise<Proposal | null> {
     throw new Error(`Reading the proposal failed: ${error.code} ${error.message}`);
   }
   return data as unknown as Proposal | null;
+}
+
+export type Source = {
+  kind: "pasted" | "file";
+  fileName: string | null;
+  text: string;
+  /** Null when the pre-fill failed. */
+  suggestions: Suggestions | null;
+};
+
+/** The meeting notes a proposal started from, or null if there were none. */
+export async function getSource(proposalId: string): Promise<Source | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("source_materials")
+    .select("kind, file_name, extracted_text, suggestions")
+    .eq("proposal_id", proposalId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    throw new Error(`Reading the notes failed: ${error.code} ${error.message}`);
+  }
+  if (!data) return null;
+  return {
+    kind: data.kind,
+    fileName: data.file_name,
+    text: data.extracted_text,
+    suggestions: readSuggestions(data.suggestions),
+  };
 }
