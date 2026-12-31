@@ -1,14 +1,24 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { NewProposal } from "@/components/proposal/notes-step";
 import { requireUser } from "@/lib/auth";
 import { toInput } from "@/lib/intake";
+import { ListSkeleton } from "@/components/ui/state";
 
 export const metadata: Metadata = { title: "New proposal · Koya Talent" };
 
 // Reading notes runs as a server action of this page and calls Claude.
 export const maxDuration = 300;
 
-export default async function NewProposalPage() {
+export default function NewProposalPage() {
+  return (
+    <Suspense fallback={<ListSkeleton />}>
+      <NewProposalContent />
+    </Suspense>
+  );
+}
+
+async function NewProposalContent() {
   const user = await requireUser();
   return (
     <NewProposal

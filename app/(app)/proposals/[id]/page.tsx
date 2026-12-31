@@ -11,6 +11,10 @@ import { ListSkeleton } from "@/components/ui/state";
 
 export const metadata: Metadata = { title: "Proposal · Koya Talent" };
 
+// Proposal data is user-specific and loaded at request time, so navigation to
+// this route is allowed to wait for the server render.
+export const instant = false;
+
 // Generation runs as a server action of this page and can take a few minutes.
 export const maxDuration = 300;
 
