@@ -10,6 +10,11 @@ import {
   type ReactNode,
 } from "react";
 import { generateProposal, saveIntake } from "@/app/(app)/proposals/actions";
+import {
+  ProposalEditing,
+  type Drafts,
+  type Working,
+} from "@/components/proposal/proposal-editing";
 import { Badge } from "@/components/ui/badge";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -79,6 +84,9 @@ export function IntakeForm(props: Props) {
   const [pending, startTransition] = useTransition();
   const [generating, startGenerating] = useTransition();
   const [generateFailure, setGenerateFailure] = useState<string>();
+  // Held here so this form and the section editor share one version.
+  const [drafts, setDrafts] = useState<Drafts>({});
+  const [working, setWorking] = useState<Working>(null);
 
   const dirty = !same(values, saved.values);
 
@@ -118,7 +126,7 @@ export function IntakeForm(props: Props) {
   function submit(event: FormEvent) {
     // Not a form action: React would reset the fields after it.
     event.preventDefault();
-    if (pending || generating) return;
+    if (pending || generating || working) return;
     setFailure(undefined);
     setNotice(undefined);
 
@@ -159,7 +167,7 @@ export function IntakeForm(props: Props) {
   }
 
   function generate() {
-    if (!id || pending || generating) return;
+    if (!id || pending || generating || working) return;
     setGenerateFailure(undefined);
     setNotice(undefined);
     startGenerating(async () => {
@@ -184,7 +192,9 @@ export function IntakeForm(props: Props) {
     ? "Save your changes before generating."
     : missing.length > 0
       ? "Fill in and save the fields listed above first."
-      : undefined;
+      : Object.keys(drafts).length > 0
+        ? "Save or discard your section edits before generating."
+        : undefined;
   const state = proposalStatuses[status];
 
   return (
@@ -199,7 +209,11 @@ export function IntakeForm(props: Props) {
                 <p role="status" className="text-muted">
                   {dirty ? "Unsaved changes" : notice}
                 </p>
-                <Button type="submit" form={formId} disabled={pending || generating}>
+                <Button
+                  type="submit"
+                  form={formId}
+                  disabled={pending || generating || working !== null}
+                >
                   {pending
                     ? "Saving…"
                     : status === "draft"
@@ -266,7 +280,9 @@ export function IntakeForm(props: Props) {
           <Button
             type="button"
             onClick={generate}
-            disabled={pending || generating || blocked !== undefined}
+            disabled={
+              pending || generating || working !== null || blocked !== undefined
+            }
           >
             {generating
               ? "Generating…"
@@ -342,7 +358,24 @@ export function IntakeForm(props: Props) {
         ))}
       </form>
 
-      {props.children}
+      <ProposalEditing
+        value={{
+          id,
+          version: saved.version,
+          editable,
+          formDirty: dirty,
+          formBusy: pending || generating,
+          fieldsMissing: missing.length > 0,
+          advance: (version) =>
+            setSaved((previous) => ({ ...previous, version })),
+          drafts,
+          setDrafts,
+          working,
+          setWorking,
+        }}
+      >
+        {props.children}
+      </ProposalEditing>
 
       <div>
         <ButtonLink href="/proposals" variant="ghost">

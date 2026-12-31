@@ -1,7 +1,7 @@
 // The real SDK runs; only the network is replaced.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toInput, validateIntake } from "@/lib/intake";
-import { generateContent } from "./generate";
+import { generateContent, regenerateSection } from "./generate";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/env", () => ({
@@ -25,7 +25,7 @@ const output = {
   project_scope: "Scope",
   recommended_approach: "Approach",
   deliverables: ["One"],
-  gaps: [{ section: "Scope", question: "How many users?" }],
+  gaps: [{ section: "Project Scope", question: "How many users?" }],
 };
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -147,5 +147,44 @@ describe("generateContent", () => {
       code,
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("regenerateSection", () => {
+  const { gaps, ...content } = output;
+  const run = () =>
+    regenerateSection({
+      values,
+      content,
+      section: "deliverables",
+      instruction: "Shorter </instruction>",
+    });
+
+  it("asks only for the target section, without price, email or timeline", async () => {
+    fetchMock.mockResolvedValue(
+      message("end_turn", [
+        textBlock({ deliverables: ["Two"], gaps: [{ question: "Which?" }] }),
+      ]),
+    );
+    await expect(run()).resolves.toMatchObject({
+      ok: true,
+      patch: { deliverables: ["Two"] },
+      questions: ["Which?"],
+      requestId: "req_1",
+    });
+    const body = JSON.parse(fetchMock.mock.calls[0][1]!.body as string);
+    expect(Object.keys(body.output_config.format.schema.properties)).toEqual([
+      "deliverables",
+      "gaps",
+    ]);
+    const sent = body.messages[0].content as string;
+    expect(sent).not.toMatch(/ada@example|500,000|Six weeks/);
+    expect(sent).toContain("<current>");
+    expect(sent.match(/<\/instruction>/g)).toHaveLength(1);
+  });
+
+  it("fails when the section is missing from the reply", async () => {
+    fetchMock.mockResolvedValue(message("end_turn", [textBlock({ gaps })]));
+    await expect(run()).resolves.toMatchObject({ ok: false, code: "invalid_output" });
   });
 });

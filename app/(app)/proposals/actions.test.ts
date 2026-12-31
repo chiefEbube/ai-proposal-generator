@@ -1,12 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toInput, validateIntake } from "@/lib/intake";
-import { generateProposal, saveIntake } from "./actions";
+import {
+  generateProposal,
+  regenerateProposalSection,
+  saveIntake,
+  saveSection,
+} from "./actions";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   getProposal: vi.fn(),
   generate: vi.fn(),
+  regenerate: vi.fn(),
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -16,6 +22,7 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("@/lib/proposals", () => ({ getProposal: mocks.getProposal }));
 vi.mock("@/lib/proposal/generate", () => ({
   generateContent: mocks.generate,
+  regenerateSection: mocks.regenerate,
 }));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({ rpc: mocks.rpc }),
@@ -214,6 +221,181 @@ describe("generateProposal", () => {
   it("does not claim an outcome when the save throws", async () => {
     mocks.rpc.mockRejectedValue(new Error("fetch failed"));
     await expect(run()).resolves.toMatchObject({
+      status: "error",
+      message: expect.stringContaining("Could not confirm"),
+    });
+  });
+});
+
+describe("changing one section", () => {
+  const content = {
+    needs_summary: "Needs  ",
+    goals_phrase: "grow",
+    project_scope: "Scope",
+    recommended_approach: "Approach",
+    deliverables: ["One", "Two"],
+  };
+  const gaps = [
+    { section: "Introduction", question: "Q1" },
+    { section: "Project Scope", question: "Q2" },
+    { section: "Recommended Approach", question: "Q3" },
+    { section: "Deliverables", question: "Q4" },
+  ];
+  const ready = (overrides = {}) =>
+    stored({
+      client_email: "ada@example.com",
+      company_name: "Acme",
+      date_of_call: "2026-03-05",
+      salesperson_name: "Sam",
+      client_needs_summary: "Needs",
+      project_scope: "Scope",
+      goals_and_objectives: "Goals",
+      recommended_services: "Services",
+      content,
+      gaps,
+      ...overrides,
+    });
+  const regenerate = (section = "deliverables") =>
+    regenerateProposalSection({ id: ID, version: 3, section, instruction: "" });
+  const edit = (values: Record<string, string>, section = "deliverables") =>
+    saveSection({ id: ID, version: 3, section, values });
+  const saved = () =>
+    mocks.rpc.mock.calls.find(([name]) => name === "save_proposal")![1];
+  // Claude returns every key, to show that only the target one is used.
+  const everything = {
+    needs_summary: "New needs",
+    goals_phrase: "new goals",
+    project_scope: "New scope",
+    recommended_approach: "New approach",
+    deliverables: ["New"],
+  };
+
+  beforeEach(() => {
+    mocks.getProposal.mockResolvedValue(ready());
+    mocks.regenerate.mockResolvedValue({
+      ok: true,
+      patch: everything,
+      questions: ["Fresh"],
+      model: "served-model",
+      requestId: "req_1",
+    });
+  });
+
+  it.each([
+    ["introduction", "Introduction", ["needs_summary", "goals_phrase"]],
+    ["project_scope", "Project Scope", ["project_scope"]],
+    ["recommended_approach", "Recommended Approach", ["recommended_approach"]],
+    ["deliverables", "Deliverables", ["deliverables"]],
+  ])("regenerating %s leaves the rest identical", async (section, label, keys) => {
+    await expect(regenerate(section)).resolves.toEqual({
+      status: "regenerated",
+      version: 4,
+    });
+    const sent = saved();
+    for (const key of Object.keys(content) as (keyof typeof content)[]) {
+      expect(sent.p_content[key]).toEqual(
+        keys.includes(key) ? everything[key] : content[key],
+      );
+    }
+    expect(Object.keys(sent.p_content)).toEqual(Object.keys(content));
+    expect(sent.p_gaps).toEqual([
+      ...gaps.filter((gap) => gap.section !== label),
+      { section: label, question: "Fresh" },
+    ]);
+    expect(sent).toMatchObject({
+      p_expected_version: 3,
+      p_change_type: "regenerate",
+      p_section: section,
+      p_detail: { request_id: "req_1" },
+    });
+  });
+
+  it.each([
+    ["a stale version", ready({ version: 5 })],
+    ["an approved proposal", ready({ status: "approved" })],
+    ["no content", ready({ content: null })],
+    ["missing fields", ready({ project_scope: null })],
+  ])("does not call Claude for %s", async (_name, current) => {
+    mocks.getProposal.mockResolvedValue(current);
+    await expect(regenerate()).resolves.toMatchObject({ status: "error" });
+    expect(mocks.regenerate).not.toHaveBeenCalled();
+    expect(called()).toEqual(["log_failure"]);
+  });
+
+  it("only logs when Claude fails", async () => {
+    mocks.regenerate.mockResolvedValue({
+      ok: false,
+      code: "refused",
+      message: "Claude declined.",
+      requestId: "req_2",
+    });
+    await expect(regenerate()).resolves.toEqual({
+      status: "error",
+      message: "Claude declined. Nothing was changed.",
+    });
+    expect(called()).toEqual(["log_failure"]);
+  });
+
+  it("discards the result when the proposal changed meanwhile", async () => {
+    mocks.rpc.mockImplementation(async (name: string) => ({
+      data: null,
+      error: name === "save_proposal" ? { code: "PT409", message: "stale" } : null,
+    }));
+    await expect(regenerate()).resolves.toMatchObject({
+      status: "error",
+      message: expect.stringContaining("discarded"),
+    });
+  });
+
+  it("saves a hand edit of one section and clears its gaps", async () => {
+    await expect(edit({ deliverables: "A\r\n\n B " })).resolves.toEqual({
+      status: "saved",
+      version: 4,
+    });
+    expect(saved()).toMatchObject({
+      p_change_type: "manual_edit",
+      p_section: "deliverables",
+      p_content: { ...content, deliverables: ["A", "B"] },
+      p_gaps: gaps.slice(0, 3),
+    });
+  });
+
+  it("keeps the gaps while the text still needs confirming", async () => {
+    await edit({ deliverables: "A [To be confirmed]" });
+    expect(saved().p_gaps).toEqual(gaps);
+  });
+
+  it("writes nothing for an unchanged edit", async () => {
+    await expect(edit({ deliverables: "One\nTwo\n" })).resolves.toEqual({
+      status: "unchanged",
+      version: 3,
+    });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("rejects empty text and unknown sections", async () => {
+    await expect(edit({ deliverables: " \n " })).resolves.toMatchObject({
+      status: "invalid",
+    });
+    await expect(edit({}, "pricing")).resolves.toMatchObject({ status: "error" });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a stale version", ready({ version: 5 }), "changed after you opened it"],
+    ["a sent proposal", ready({ status: "sent" }), "no longer be edited"],
+  ])("refuses a hand edit of %s", async (_name, current, message) => {
+    mocks.getProposal.mockResolvedValue(current);
+    await expect(edit({ deliverables: "A" })).resolves.toMatchObject({
+      status: "error",
+      message: expect.stringContaining(message),
+    });
+    expect(called()).toEqual(["log_failure"]);
+  });
+
+  it("does not claim an outcome when the save throws", async () => {
+    mocks.rpc.mockRejectedValue(new Error("fetch failed"));
+    await expect(edit({ deliverables: "A" })).resolves.toMatchObject({
       status: "error",
       message: expect.stringContaining("Could not confirm"),
     });

@@ -29,9 +29,17 @@ const sent = [
   "recommended_services",
 ] as const satisfies readonly IntakeKey[];
 
-export function generateMessage(values: IntakeValues): string {
+/** JSON in a tag. "<" is escaped so no value can close the tag. */
+export function tagged(tag: string, value: unknown): string {
+  const json = JSON.stringify(value, null, 2).replaceAll("<", "\\u003c");
+  return `<${tag}>\n${json}\n</${tag}>`;
+}
+
+export function intakeBlock(values: IntakeValues): string {
   const intake = Object.fromEntries(sent.map((key) => [key, values[key]]));
-  // Escaped so a typed value cannot close the tag.
-  const json = JSON.stringify(intake, null, 2).replaceAll("<", "\\u003c");
-  return `<intake>\n${json}\n</intake>\n\nWrite the proposal.`;
+  return tagged("intake", intake);
+}
+
+export function generateMessage(values: IntakeValues): string {
+  return `${intakeBlock(values)}\n\nWrite the proposal.`;
 }

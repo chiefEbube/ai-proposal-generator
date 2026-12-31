@@ -1,34 +1,87 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import type { z } from "zod";
 import { getEnv } from "@/lib/env";
 import type { IntakeValues } from "@/lib/intake";
 import { GENERATE_SYSTEM, generateMessage } from "@/lib/prompts/generate-proposal";
+import {
+  REGENERATE_SYSTEM,
+  regenerateMessage,
+} from "@/lib/prompts/regenerate-section";
 import {
   generationSchema,
   type Gap,
   type ProposalContent,
 } from "@/lib/proposal/content";
+import { regenerationSchema, type SectionKey } from "@/lib/proposal/sections";
 
 // With one retry this stays inside the page's maxDuration of 300 seconds.
 const TIMEOUT_MS = 120_000;
 
-export type Generation =
-  | {
-      ok: true;
-      content: ProposalContent;
-      gaps: Gap[];
-      model: string;
-      requestId: string | null;
-    }
-  | { ok: false; code: string; message: string; requestId: string | null };
+type Failure = {
+  ok: false;
+  code: string;
+  message: string;
+  requestId: string | null;
+};
+type Served = { ok: true; model: string; requestId: string | null };
 
-/** One call to Claude. Failures are returned, never thrown. */
+export type Generation =
+  | (Served & { content: ProposalContent; gaps: Gap[] })
+  | Failure;
+
+export type Regeneration =
+  | (Served & { patch: Partial<ProposalContent>; questions: string[] })
+  | Failure;
+
+/** Prompt B: the whole proposal. */
 export async function generateContent(
   values: IntakeValues,
 ): Promise<Generation> {
+  const reply = await askClaude(
+    GENERATE_SYSTEM,
+    generateMessage(values),
+    generationSchema,
+  );
+  if (!reply.ok) return reply;
+  const { data, model, requestId } = reply;
+  const { gaps, ...content } = data;
+  return { ok: true, content, gaps, model, requestId };
+}
+
+/** Prompt C: one section. The schema holds nothing but that section. */
+export async function regenerateSection(input: {
+  values: IntakeValues;
+  content: ProposalContent;
+  section: SectionKey;
+  instruction: string;
+}): Promise<Regeneration> {
+  const reply = await askClaude(
+    REGENERATE_SYSTEM,
+    regenerateMessage(input),
+    regenerationSchema(input.section),
+  );
+  if (!reply.ok) return reply;
+  const { data, model, requestId } = reply;
+  const { gaps, ...patch } = data;
+  return {
+    ok: true,
+    patch,
+    questions: gaps.map((gap) => gap.question),
+    model,
+    requestId,
+  };
+}
+
+/** One call to Claude. Failures are returned, never thrown. */
+async function askClaude<Schema extends z.ZodType>(
+  system: string,
+  message: string,
+  schema: Schema,
+): Promise<(Served & { data: z.infer<Schema> }) | Failure> {
   let requestId: string | null = null;
-  const fail = (code: string, message: string): Generation => ({
+  const fail = (code: string, message: string): Failure => ({
     ok: false,
     code,
     message,
@@ -49,11 +102,11 @@ export async function generateContent(
       // A refused request is retried on the model Anthropic recommends.
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
-      system: GENERATE_SYSTEM,
-      messages: [{ role: "user", content: generateMessage(values) }],
+      system,
+      messages: [{ role: "user", content: message }],
       output_config: {
         effort: "medium",
-        format: zodOutputFormat(generationSchema),
+        format: zodOutputFormat(schema),
       },
     });
     requestId = response._request_id ?? null;
@@ -64,11 +117,11 @@ export async function generateContent(
       case "max_tokens":
         return fail("truncated", "Claude's reply was cut off before it finished.");
       case "refusal":
-        return fail("refused", "Claude declined to write this proposal.");
+        return fail("refused", "Claude declined to write this.");
       default:
         return fail(
           response.stop_reason ?? "no_stop_reason",
-          "Claude did not return a usable proposal.",
+          "Claude did not return usable text.",
         );
     }
 
@@ -86,12 +139,11 @@ export async function generateContent(
     } catch {
       return fail("invalid_output", "Claude's reply could not be read.");
     }
-    const parsed = generationSchema.safeParse(json);
+    const parsed = schema.safeParse(json);
     if (!parsed.success) {
       return fail("invalid_output", "Claude's reply was incomplete.");
     }
-    const { gaps, ...content } = parsed.data;
-    return { ok: true, content, gaps, model: response.model, requestId };
+    return { ok: true, data: parsed.data, model: response.model, requestId };
   } catch (error) {
     if (error instanceof Anthropic.APIError) {
       requestId = error.requestID ?? null;

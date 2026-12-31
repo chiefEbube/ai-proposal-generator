@@ -1,3 +1,4 @@
+import { SectionEditor } from "@/components/proposal/section-editor";
 import { Card } from "@/components/ui/card";
 import { contentSchema, gapsSchema } from "@/lib/proposal/content";
 import { unquotedAmounts } from "@/lib/proposal/money";
@@ -61,6 +62,7 @@ export function ProposalPreview({ proposal }: { proposal: Proposal }) {
           </ul>
         </Card>
       )}
+      <SectionEditor content={content.data} />
       <Card className="flex min-w-0 flex-col gap-4 p-4 wrap-anywhere">
         <h2 className="text-base font-semibold">{document.title}</h2>
         <div>
