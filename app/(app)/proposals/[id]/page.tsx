@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { IntakeForm } from "@/components/proposal/intake-form";
+import { ProposalPreview } from "@/components/proposal/proposal-preview";
 import { requireUser } from "@/lib/auth";
 import { toInput } from "@/lib/intake";
 import { getProposal } from "@/lib/proposals";
 
 export const metadata: Metadata = { title: "Proposal · Koya Talent" };
+
+// Generation runs as a server action of this page and can take a few minutes.
+export const maxDuration = 300;
 
 export default async function ProposalPage({
   params,
@@ -23,6 +27,9 @@ export default async function ProposalPage({
       status={proposal.status}
       values={toInput(proposal)}
       isAdmin={user.role === "admin"}
-    />
+      hasContent={proposal.content !== null}
+    >
+      <ProposalPreview proposal={proposal} />
+    </IntakeForm>
   );
 }

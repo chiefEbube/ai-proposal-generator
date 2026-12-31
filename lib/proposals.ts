@@ -57,6 +57,9 @@ export type Proposal = IntakeValues & {
   id: string;
   status: ProposalStatus;
   version: number;
+  /** Null until first generated. Checked against contentSchema before use. */
+  content: unknown;
+  gaps: unknown;
 };
 
 /** Null when it does not exist or this user may not see it. */
@@ -67,7 +70,16 @@ export async function getProposal(id: string): Promise<Proposal | null> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("proposals")
-    .select(["id", "status", "version", ...intakeFields.map((f) => f.key)].join())
+    .select(
+      [
+        "id",
+        "status",
+        "version",
+        "content",
+        "gaps",
+        ...intakeFields.map((f) => f.key),
+      ].join(),
+    )
     .eq("id", id)
     .maybeSingle();
   if (error) {

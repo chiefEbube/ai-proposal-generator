@@ -5,12 +5,15 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import {
   changedFields,
+  missingForGeneration,
   toInput,
   validateIntake,
   type IntakeErrors,
   type IntakeInput,
 } from "@/lib/intake";
 import { isEditable } from "@/lib/proposal-status";
+import { generateContent } from "@/lib/proposal/generate";
+import { unquotedAmounts } from "@/lib/proposal/money";
 import { getProposal } from "@/lib/proposals";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -113,5 +116,117 @@ export async function saveIntake(input: {
   } catch (thrown) {
     console.error("Saving a proposal failed", id, thrown instanceof Error ? thrown.message : "");
     return error(FAILED);
+  }
+}
+
+export type GenerateResult =
+  | { status: "generated"; version: number }
+  | { status: "error"; message: string };
+
+const generateRequest = z.object({ id: z.guid(), version: z.int().min(1) });
+
+const KEPT = "Nothing was changed.";
+const NOT_GENERATED = `The proposal was not generated. ${KEPT}`;
+
+export async function generateProposal(input: {
+  id: string;
+  version: number;
+}): Promise<GenerateResult> {
+  // Outside the try: it redirects by throwing.
+  const user = await requireUser();
+
+  const failed = (message: string): GenerateResult => ({
+    status: "error",
+    message,
+  });
+  const parsed = generateRequest.safeParse(input);
+  if (!parsed.success) return failed(NOT_GENERATED);
+  const { id, version } = parsed.data;
+
+  // Set once Claude replies, so a later failure can still be traced.
+  let requestId: string | null = null;
+  let saving = false;
+
+  try {
+    const admin = createAdminClient();
+    const current = await getProposal(id);
+    if (!current) return failed("This proposal was not found.");
+
+    const logFailure = async (
+      event: "generate_refused" | "generate_failed",
+      code: string,
+      message: string,
+    ) => {
+      const { error: failure } = await admin.rpc("log_failure", {
+        p_actor_id: user.id,
+        p_proposal_id: id,
+        p_event: event,
+        p_detail: { code, message, version, request_id: requestId },
+      });
+      if (failure) {
+        console.error("Logging a failed generation failed", id, requestId, code, failure.code);
+      }
+    };
+    const refuse = async (code: string, message: string) => {
+      await logFailure("generate_refused", code, message);
+      return failed(`${message} ${KEPT}`);
+    };
+
+    if (!isEditable(current.status)) {
+      return await refuse("PT409", "This proposal can no longer be edited.");
+    }
+    if (current.version !== version) {
+      return await refuse("PT409", "This proposal changed after you opened it. Reload the page.");
+    }
+    // The stored values, checked again: these are what Claude is given.
+    const checked = validateIntake(toInput(current));
+    if (!checked.ok || missingForGeneration(checked.values).length > 0) {
+      return await refuse("PT400", "Some required fields are missing or invalid.");
+    }
+
+    const result = await generateContent(checked.values);
+    requestId = result.requestId;
+    if (!result.ok) {
+      await logFailure("generate_failed", result.code, result.message);
+      return failed(`${result.message} ${KEPT}`);
+    }
+
+    const { content } = result;
+    saving = true;
+    const { data, error: failure } = await admin.rpc("save_proposal", {
+      p_actor_id: user.id,
+      p_proposal_id: id,
+      p_expected_version: version,
+      p_change_type: "generate",
+      p_content: content,
+      p_gaps: result.gaps,
+      p_detail: {
+        request_id: requestId,
+        model: result.model,
+        unquoted_amounts: unquotedAmounts(
+          Object.values(content).flat(),
+          checked.values.estimated_pricing,
+        ),
+      },
+    });
+    if (failure) {
+      console.error("Saving generated content failed", id, requestId, failure.code, failure.message);
+      const message =
+        failure.code === "PT409"
+          ? "The proposal changed while it was being generated, so the result was discarded. Reload the page."
+          : "The generated proposal could not be saved.";
+      await logFailure("generate_failed", failure.code, message);
+      return failed(`${message} ${KEPT}`);
+    }
+    revalidatePath("/", "layout");
+    return { status: "generated", version: data.version };
+  } catch (thrown) {
+    console.error("Generating failed", id, requestId, thrown instanceof Error ? thrown.message : "");
+    // A save that threw may still have been applied.
+    return failed(
+      saving
+        ? "Could not confirm that the proposal was saved. Reload the page to check."
+        : NOT_GENERATED,
+    );
   }
 }

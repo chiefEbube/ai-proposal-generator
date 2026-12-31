@@ -7,8 +7,9 @@ import {
   useState,
   useTransition,
   type FormEvent,
+  type ReactNode,
 } from "react";
-import { saveIntake } from "@/app/(app)/proposals/actions";
+import { generateProposal, saveIntake } from "@/app/(app)/proposals/actions";
 import { Badge } from "@/components/ui/badge";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -51,6 +52,9 @@ type Props = {
   status: ProposalStatus;
   values: IntakeInput;
   isAdmin: boolean;
+  hasContent?: boolean;
+  /** The generated proposal, shown below the form. */
+  children?: ReactNode;
 };
 
 const same = (a: IntakeInput, b: IntakeInput) =>
@@ -73,6 +77,8 @@ export function IntakeForm(props: Props) {
   const [failure, setFailure] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [pending, startTransition] = useTransition();
+  const [generating, startGenerating] = useTransition();
+  const [generateFailure, setGenerateFailure] = useState<string>();
 
   const dirty = !same(values, saved.values);
 
@@ -88,6 +94,7 @@ export function IntakeForm(props: Props) {
     () => () => {
       setNotice(undefined);
       setFailure(undefined);
+      setGenerateFailure(undefined);
     },
     [],
   );
@@ -111,7 +118,7 @@ export function IntakeForm(props: Props) {
   function submit(event: FormEvent) {
     // Not a form action: React would reset the fields after it.
     event.preventDefault();
-    if (pending) return;
+    if (pending || generating) return;
     setFailure(undefined);
     setNotice(undefined);
 
@@ -151,6 +158,33 @@ export function IntakeForm(props: Props) {
     });
   }
 
+  function generate() {
+    if (!id || pending || generating) return;
+    setGenerateFailure(undefined);
+    setNotice(undefined);
+    startGenerating(async () => {
+      let result;
+      try {
+        result = await generateProposal({ id, version: saved.version });
+      } catch {
+        setGenerateFailure(
+          "Could not reach the server, so generation is not confirmed. Reload the page to check.",
+        );
+        return;
+      }
+      if (result.status === "error") return setGenerateFailure(result.message);
+      // The fields did not change, only the version.
+      const { version } = result;
+      setSaved((previous) => ({ ...previous, version }));
+      setNotice("Proposal generated.");
+    });
+  }
+
+  const blocked = dirty
+    ? "Save your changes before generating."
+    : missing.length > 0
+      ? "Fill in and save the fields listed above first."
+      : undefined;
   const state = proposalStatuses[status];
 
   return (
@@ -165,7 +199,7 @@ export function IntakeForm(props: Props) {
                 <p role="status" className="text-muted">
                   {dirty ? "Unsaved changes" : notice}
                 </p>
-                <Button type="submit" form={formId} disabled={pending}>
+                <Button type="submit" form={formId} disabled={pending || generating}>
                   {pending
                     ? "Saving…"
                     : status === "draft"
@@ -194,7 +228,7 @@ export function IntakeForm(props: Props) {
         <Card className="p-4">
           {isAdmin
             ? "Under review. Your changes keep it in the approval queue."
-            : "Waiting for approval. Saving a change sends it back to draft, and it will need submitting again."}
+            : "Waiting for approval. Saving a change or generating again sends it back to draft, and it will need submitting again."}
         </Card>
       )}
 
@@ -227,6 +261,35 @@ export function IntakeForm(props: Props) {
         </Card>
       )}
 
+      {editable && id && (
+        <Card className="flex flex-col items-start gap-2 p-4">
+          <Button
+            type="button"
+            onClick={generate}
+            disabled={pending || generating || blocked !== undefined}
+          >
+            {generating
+              ? "Generating…"
+              : props.hasContent
+                ? "Generate again"
+                : "Generate proposal"}
+          </Button>
+          <p role="status" className="text-muted">
+            {generating
+              ? "Writing the proposal. This can take a minute or two."
+              : (blocked ??
+                (props.hasContent
+                  ? "Replaces the generated text below. Earlier versions stay in the history."
+                  : ""))}
+          </p>
+          {generateFailure && (
+            <p role="alert" className="rounded-control bg-danger-soft p-3 text-danger">
+              {generateFailure}
+            </p>
+          )}
+        </Card>
+      )}
+
       <form
         id={formId}
         onSubmit={submit}
@@ -248,7 +311,7 @@ export function IntakeForm(props: Props) {
                   label: field.label,
                   value: values[key],
                   error: errors[key],
-                  readOnly: !editable,
+                  readOnly: !editable || generating,
                   hint: needed
                     ? [("hint" in field && field.hint) || "", "Needed to generate."]
                         .filter(Boolean)
@@ -278,6 +341,8 @@ export function IntakeForm(props: Props) {
           </Card>
         ))}
       </form>
+
+      {props.children}
 
       <div>
         <ButtonLink href="/proposals" variant="ghost">

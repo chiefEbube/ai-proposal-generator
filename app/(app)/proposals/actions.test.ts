@@ -1,15 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toInput, validateIntake } from "@/lib/intake";
-import { saveIntake } from "./actions";
+import { generateProposal, saveIntake } from "./actions";
 
 const ID = "11111111-1111-4111-8111-111111111111";
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), getProposal: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  rpc: vi.fn(),
+  getProposal: vi.fn(),
+  generate: vi.fn(),
+}));
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/auth", () => ({
   requireUser: async () => ({ id: "session-user", role: "salesperson" }),
 }));
 vi.mock("@/lib/proposals", () => ({ getProposal: mocks.getProposal }));
+vi.mock("@/lib/proposal/generate", () => ({
+  generateContent: mocks.generate,
+}));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({ rpc: mocks.rpc }),
 }));
@@ -105,6 +112,110 @@ describe("saveIntake", () => {
     mocks.rpc.mockRejectedValue(new Error("fetch failed"));
     await expect(save({ client_name: "Bo" })).resolves.toMatchObject({
       status: "error",
+    });
+  });
+});
+
+describe("generateProposal", () => {
+  const ready = (overrides = {}) =>
+    stored({
+      client_email: "ada@example.com",
+      company_name: "Acme",
+      date_of_call: "2026-03-05",
+      salesperson_name: "Sam",
+      client_needs_summary: "Needs",
+      project_scope: "Scope",
+      goals_and_objectives: "Goals",
+      recommended_services: "Services",
+      ...overrides,
+    });
+  const content = {
+    needs_summary: "Needs",
+    goals_phrase: "grow",
+    project_scope: "Scope",
+    recommended_approach: "For $900",
+    deliverables: ["One"],
+  };
+  const run = () => generateProposal({ id: ID, version: 3 });
+  const logged = () => mocks.rpc.mock.calls.at(-1)![1];
+
+  beforeEach(() => {
+    mocks.getProposal.mockResolvedValue(ready());
+    mocks.generate.mockResolvedValue({
+      ok: true,
+      content,
+      gaps: [],
+      model: "served-model",
+      requestId: "req_1",
+    });
+  });
+
+  it("saves the content against the loaded version and logs the request ID", async () => {
+    await expect(run()).resolves.toEqual({ status: "generated", version: 4 });
+    expect(mocks.rpc).toHaveBeenCalledWith("save_proposal", {
+      p_actor_id: "session-user",
+      p_proposal_id: ID,
+      p_expected_version: 3,
+      p_change_type: "generate",
+      p_content: content,
+      p_gaps: [],
+      p_detail: {
+        request_id: "req_1",
+        model: "served-model",
+        unquoted_amounts: ["$900"],
+      },
+    });
+  });
+
+  it("only logs when Claude fails, so content is untouched", async () => {
+    mocks.generate.mockResolvedValue({
+      ok: false,
+      code: "refused",
+      message: "Claude declined.",
+      requestId: "req_2",
+    });
+    await expect(run()).resolves.toEqual({
+      status: "error",
+      message: "Claude declined. Nothing was changed.",
+    });
+    expect(called()).toEqual(["log_failure"]);
+    expect(logged()).toMatchObject({
+      p_event: "generate_failed",
+      p_detail: { code: "refused", request_id: "req_2" },
+    });
+  });
+
+  it.each([
+    ["missing fields", ready({ project_scope: null })],
+    ["a stale version", ready({ version: 5 })],
+    ["an approved proposal", ready({ status: "approved" })],
+  ])("does not call Claude for %s", async (_name, current) => {
+    mocks.getProposal.mockResolvedValue(current);
+    await expect(run()).resolves.toMatchObject({ status: "error" });
+    expect(mocks.generate).not.toHaveBeenCalled();
+    expect(called()).toEqual(["log_failure"]);
+  });
+
+  it("reports and logs a result the database will not save", async () => {
+    mocks.rpc.mockImplementation(async (name: string) => ({
+      data: null,
+      error: name === "save_proposal" ? { code: "PT409", message: "stale" } : null,
+    }));
+    await expect(run()).resolves.toMatchObject({
+      status: "error",
+      message: expect.stringContaining("changed while it was being generated"),
+    });
+    expect(logged()).toMatchObject({
+      p_event: "generate_failed",
+      p_detail: { code: "PT409", request_id: "req_1" },
+    });
+  });
+
+  it("does not claim an outcome when the save throws", async () => {
+    mocks.rpc.mockRejectedValue(new Error("fetch failed"));
+    await expect(run()).resolves.toMatchObject({
+      status: "error",
+      message: expect.stringContaining("Could not confirm"),
     });
   });
 });
