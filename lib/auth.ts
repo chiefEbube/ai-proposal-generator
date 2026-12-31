@@ -1,4 +1,5 @@
 import "server-only";
+import { io } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
@@ -13,6 +14,9 @@ type Session =
 
 // Once per request. The role comes from the database, never from the token.
 const readSession = cache(async (): Promise<Session> => {
+  // getClaims() reads the clock to check the token's expiry. Marking the read
+  // as request-time keeps the signed-in shell out of the prerendered HTML.
+  await io();
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   const id = data?.claims.sub;
