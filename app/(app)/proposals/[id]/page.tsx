@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import Link from "next/link";
 import { IntakeForm } from "@/components/proposal/intake-form";
 import { ProposalPreview } from "@/components/proposal/proposal-preview";
 import { ReviewPanel } from "@/components/proposal/review-panel";
@@ -70,6 +71,9 @@ async function ProposalContent({ id }: { id: string }) {
         source && proposal.version === 1 ? source.suggestions : undefined
       }
     >
+      <Link href={`/log/${proposal.id}`} className="self-start text-accent underline">
+        View history
+      </Link>
       {source && <SourceCard source={source} />}
       <ProposalPreview proposal={proposal} />
     </IntakeForm>

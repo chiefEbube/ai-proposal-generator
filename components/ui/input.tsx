@@ -18,6 +18,10 @@ export function Textarea({ className, ...props }: ComponentProps<"textarea">) {
   );
 }
 
+export function Select({ className, ...props }: ComponentProps<"select">) {
+  return <select className={cn("min-h-10", control, className)} {...props} />;
+}
+
 type FieldProps = {
   label: string;
   name: string;
@@ -95,6 +99,21 @@ export function TextareaField({
   return (
     <FieldFrame label={label} id={id} error={error} hint={hint}>
       {(aria) => <Textarea name={name} {...props} {...aria} />}
+    </FieldFrame>
+  );
+}
+
+export function SelectField({
+  label,
+  name,
+  id = name,
+  error,
+  hint,
+  ...props
+}: ComponentProps<"select"> & FieldProps) {
+  return (
+    <FieldFrame label={label} id={id} error={error} hint={hint}>
+      {(aria) => <Select name={name} {...props} {...aria} />}
     </FieldFrame>
   );
 }

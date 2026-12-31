@@ -13,6 +13,11 @@ const variants: Record<Variant, string> = {
   ghost: "text-muted hover:bg-accent-soft hover:text-ink",
 };
 
+/** For an element that only looks like a button, such as a download link. */
+export function buttonClass(variant: Variant = "primary", className?: string) {
+  return cn(base, variants[variant], className);
+}
+
 export function Button({
   variant = "primary",
   className,
