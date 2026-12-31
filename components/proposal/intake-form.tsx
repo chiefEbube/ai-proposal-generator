@@ -66,6 +66,8 @@ type Props = {
   suggestions?: Suggestions | null;
   /** Called after the first save creates the proposal. */
   onCreated?: () => void;
+  /** Approval and delivery, shown above the form. */
+  review?: ReactNode;
   /** The notes and the generated proposal, shown below the form. */
   children?: ReactNode;
 };
@@ -221,6 +223,21 @@ export function IntakeForm(props: Props) {
       : undefined;
   };
 
+  const editing = {
+    id,
+    version: saved.version,
+    editable,
+    formDirty: dirty,
+    formBusy: pending || generating,
+    fieldsMissing: missing.length > 0,
+    advance: (version: number) =>
+      setSaved((previous) => ({ ...previous, version })),
+    drafts,
+    setDrafts,
+    working,
+    setWorking,
+  };
+
   return (
     <>
       <PageHeader
@@ -288,6 +305,10 @@ export function IntakeForm(props: Props) {
             ? "Under review. Your changes keep it in the approval queue."
             : "Waiting for approval. Saving a change or generating again sends it back to draft, and it will need submitting again."}
         </Card>
+      )}
+
+      {props.review && (
+        <ProposalEditing value={editing}>{props.review}</ProposalEditing>
       )}
 
       {editable && props.suggestions !== undefined && (
@@ -418,22 +439,7 @@ export function IntakeForm(props: Props) {
         ))}
       </form>
 
-      <ProposalEditing
-        value={{
-          id,
-          version: saved.version,
-          editable,
-          formDirty: dirty,
-          formBusy: pending || generating,
-          fieldsMissing: missing.length > 0,
-          advance: (version) =>
-            setSaved((previous) => ({ ...previous, version })),
-          drafts,
-          setDrafts,
-          working,
-          setWorking,
-        }}
-      >
+      <ProposalEditing value={editing}>
         {props.children}
       </ProposalEditing>
 

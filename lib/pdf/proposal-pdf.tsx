@@ -12,7 +12,11 @@ import {
   View,
 } from "@react-pdf/renderer";
 import * as fontkit from "fontkit";
-import type { Block, ProposalDocument } from "@/lib/proposal/template";
+import {
+  documentTexts,
+  type Block,
+  type ProposalDocument,
+} from "@/lib/proposal/template";
 
 // next.config.ts ships this folder with the proposal routes.
 const fontFile = (weight: "Regular" | "Bold") =>
@@ -50,10 +54,11 @@ const clean = (text: string) =>
 
 let font: fontkit.Font | undefined;
 
-function checkCharacters(texts: string[]) {
+/** Throws UnsupportedCharactersError if the PDF could not show all of it. */
+export function checkCharacters(proposal: ProposalDocument) {
   font ??= fontkit.create(readFileSync(fontFile("Regular"))) as fontkit.Font;
   const missing = new Set<string>();
-  for (const character of texts.join("")) {
+  for (const character of documentTexts(proposal).map(clean).join("")) {
     if (character === "\n") continue;
     if (!font.hasGlyphForCodePoint(character.codePointAt(0)!)) {
       missing.add(character);
@@ -177,13 +182,6 @@ function ProposalPdf({ proposal }: { proposal: ProposalDocument }) {
 export async function renderProposalPdf(
   proposal: ProposalDocument,
 ): Promise<Buffer> {
-  checkCharacters(
-    [
-      proposal.title,
-      proposal.preparedBy,
-      proposal.date,
-      ...proposal.sections.flatMap((s) => s.blocks.flatMap(textsOf)),
-    ].map(clean),
-  );
+  checkCharacters(proposal);
   return renderToBuffer(<ProposalPdf proposal={proposal} />);
 }

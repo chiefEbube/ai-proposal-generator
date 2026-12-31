@@ -61,6 +61,9 @@ export type Proposal = IntakeValues & {
   /** Null until first generated. Checked against contentSchema before use. */
   content: unknown;
   gaps: unknown;
+  updated_at: string;
+  last_error: string | null;
+  sent_at: string | null;
 };
 
 /** Null when it does not exist or this user may not see it. */
@@ -78,6 +81,9 @@ export async function getProposal(id: string): Promise<Proposal | null> {
         "version",
         "content",
         "gaps",
+        "updated_at",
+        "last_error",
+        "sent_at",
         ...intakeFields.map((f) => f.key),
       ].join(),
     )
@@ -117,4 +123,51 @@ export async function getSource(proposalId: string): Promise<Source | null> {
     text: data.extracted_text,
     suggestions: readSuggestions(data.suggestions),
   };
+}
+
+/** The admin's comment, until the proposal is submitted again. */
+export async function getReviewComment(proposalId: string): Promise<string | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("proposal_log")
+    .select("event, detail")
+    .eq("proposal_id", proposalId)
+    .eq("outcome", "success")
+    .in("event", ["changes_requested", "submitted"])
+    .order("id", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    throw new Error(`Reading the review comment failed: ${error.code} ${error.message}`);
+  }
+  if (data?.event !== "changes_requested") return null;
+  return (data.detail as { comment?: string } | null)?.comment ?? null;
+}
+
+// Longer than a send can run: the page's maxDuration is 300 seconds.
+const SEND_LIMIT_MS = 5 * 60_000;
+
+/**
+ * Whether an admin may settle a proposal left in `sending`. Not while the send
+ * may still be running, or it could be marked failed and then sent twice.
+ */
+export async function canResolveDelivery(
+  proposal: Pick<Proposal, "id" | "status" | "updated_at">,
+): Promise<boolean> {
+  if (proposal.status !== "sending") return false;
+  if (Date.now() - Date.parse(proposal.updated_at) > SEND_LIMIT_MS) return true;
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("proposal_log")
+    .select("event")
+    .eq("proposal_id", proposal.id)
+    .in("event", ["sending", "email_retry", "delivery_unknown", "sent_not_recorded"])
+    .order("id", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    throw new Error(`Reading the delivery log failed: ${error.code} ${error.message}`);
+  }
+  return data?.event === "delivery_unknown" || data?.event === "sent_not_recorded";
 }

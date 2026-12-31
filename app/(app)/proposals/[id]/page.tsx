@@ -3,10 +3,19 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { IntakeForm } from "@/components/proposal/intake-form";
 import { ProposalPreview } from "@/components/proposal/proposal-preview";
+import { ReviewPanel } from "@/components/proposal/review-panel";
 import { SourceCard } from "@/components/proposal/source-card";
 import { requireUser } from "@/lib/auth";
 import { toInput } from "@/lib/intake";
-import { getProposal, getSource } from "@/lib/proposals";
+import { messageIdFor } from "@/lib/email/proposal-email";
+import { contentSchema } from "@/lib/proposal/content";
+import { hasUnconfirmed, renderProposal } from "@/lib/proposal/template";
+import {
+  canResolveDelivery,
+  getProposal,
+  getReviewComment,
+  getSource,
+} from "@/lib/proposals";
 import { ListSkeleton } from "@/components/ui/state";
 
 export const metadata: Metadata = { title: "Proposal · Koya Talent" };
@@ -25,6 +34,9 @@ async function ProposalContent({ id }: { id: string }) {
   const proposal = await getProposal(id);
   if (!proposal) notFound();
   const source = await getSource(proposal.id);
+  const comment = await getReviewComment(proposal.id);
+  const canResolve = await canResolveDelivery(proposal);
+  const content = contentSchema.safeParse(proposal.content);
 
   return (
     <IntakeForm
@@ -32,6 +44,23 @@ async function ProposalContent({ id }: { id: string }) {
       key={proposal.id}
       id={proposal.id}
       version={proposal.version}
+      review={
+        <ReviewPanel
+          status={proposal.status}
+          isAdmin={user.role === "admin"}
+          hasContent={content.success}
+          clientEmail={proposal.client_email}
+          unconfirmed={
+            content.success &&
+            hasUnconfirmed(renderProposal(proposal, content.data))
+          }
+          comment={comment}
+          lastError={proposal.last_error}
+          sentAt={proposal.sent_at}
+          messageId={messageIdFor(proposal.id, proposal.version)}
+          canResolve={canResolve}
+        />
+      }
       status={proposal.status}
       values={toInput(proposal)}
       isAdmin={user.role === "admin"}

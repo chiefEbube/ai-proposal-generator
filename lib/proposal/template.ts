@@ -99,6 +99,23 @@ export function renderProposal(
   };
 }
 
+/** Every piece of text the client will read. */
+export function documentTexts(document: ProposalDocument): string[] {
+  return [
+    document.title,
+    document.preparedBy,
+    document.date,
+    ...document.sections.flatMap((section) =>
+      section.blocks.flatMap((block) =>
+        block.type === "list" ? block.items : [block.text],
+      ),
+    ),
+  ];
+}
+
+export const hasUnconfirmed = (document: ProposalDocument) =>
+  documentTexts(document).some((text) => text.includes(TO_BE_CONFIRMED));
+
 /** Claude's gaps, plus the two that code knows about itself. */
 export function allGaps(values: IntakeValues, gaps: Gap[]): Gap[] {
   const own: Gap[] = [];

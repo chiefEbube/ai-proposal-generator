@@ -88,7 +88,7 @@ async function main() {
   }
 }
 
-/** Two requests to send at the same moment: only one may move to `sending`. */
+/** Two requests at the same moment: only one may approve, and one send. */
 async function checkDoubleSend(
   psql: (...args: string[]) => string,
   psqlAsync: (sql: string) => Promise<{ code: number | null; stderr: string }>,
@@ -98,31 +98,36 @@ async function checkDoubleSend(
   const id = value(`select (public.create_proposal('${admin}')).id`);
   value(`select public.save_proposal('${admin}', '${id}', 1, 'generate', p_content => '{}')`);
   value(`select public.transition_proposal('${admin}', '${id}', 'pending_approval')`);
-  value(`select public.transition_proposal('${admin}', '${id}', 'approved', p_version => 2)`);
+  const approve = `select public.transition_proposal('${admin}', '${id}', 'approved', p_version => 2)`;
+  await onlyOne(approve, "approved", "cannot move from approved to approved");
 
   const send = `select public.transition_proposal('${admin}', '${id}', 'sending', p_pdf_path => 'a.pdf')`;
-  // The first caller stays inside its transaction while the second tries.
-  const first = psqlAsync(`begin; ${send}; select pg_sleep(2); commit;`);
-  const sleeping = "select count(*) from pg_stat_activity where wait_event = 'PgSleep'";
-  for (let attempt = 0; value(sleeping) === "0"; attempt++) {
-    if (attempt > 50) throw new Error("double send: first call never started");
-    await sleep(50);
-  }
-  const second = await psqlAsync(send);
-  const winner = await first;
+  await onlyOne(send, "sending", "cannot move from sending to sending");
 
-  const logged = value(
-    `select count(*) from public.proposal_log where proposal_id = '${id}' and event = 'sending'`,
-  );
-  if (
-    winner.code !== 0 ||
-    second.code === 0 ||
-    !second.stderr.includes("cannot move from sending to sending") ||
-    logged !== "1"
-  ) {
-    throw new Error(
-      `double send: first=${winner.code} second=${second.code} logged=${logged}\n${winner.stderr}${second.stderr}`,
+  async function onlyOne(call: string, event: string, refusal: string) {
+    // The first caller stays inside its transaction while the second tries.
+    const first = psqlAsync(`begin; ${call}; select pg_sleep(2); commit;`);
+    const sleeping = "select count(*) from pg_stat_activity where wait_event = 'PgSleep'";
+    for (let attempt = 0; value(sleeping) === "0"; attempt++) {
+      if (attempt > 50) throw new Error(`double ${event}: first call never started`);
+      await sleep(50);
+    }
+    const second = await psqlAsync(call);
+    const winner = await first;
+
+    const logged = value(
+      `select count(*) from public.proposal_log where proposal_id = '${id}' and event = '${event}'`,
     );
+    if (
+      winner.code !== 0 ||
+      second.code === 0 ||
+      !second.stderr.includes(refusal) ||
+      logged !== "1"
+    ) {
+      throw new Error(
+        `double ${event}: first=${winner.code} second=${second.code} logged=${logged}\n${winner.stderr}${second.stderr}`,
+      );
+    }
   }
 }
 

@@ -7,6 +7,9 @@ if (process.env.VERCEL) parseEnv(process.env);
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
+  // Loaded by Node as-is. Bundling it broke the dev server's server actions
+  // (the import of fontkit failed while the module was being evaluated).
+  serverExternalPackages: ["fontkit"],
   partialPrefetching: true,
   // The PDF fonts are read from disk at run time, which tracing cannot see.
   outputFileTracingIncludes: { "/proposals/**": ["./lib/pdf/fonts/*"] },
