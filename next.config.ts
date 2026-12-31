@@ -8,6 +8,8 @@ if (process.env.VERCEL) parseEnv(process.env);
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  // The PDF fonts are read from disk at run time, which tracing cannot see.
+  outputFileTracingIncludes: { "/proposals/**": ["./lib/pdf/fonts/*"] },
   experimental: {
     // Meeting notes uploads: 4 MB files plus the multipart overhead, and under
     // Vercel's 4.5 MB request limit. The default is 1 MB.

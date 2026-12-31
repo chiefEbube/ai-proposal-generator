@@ -208,6 +208,10 @@ export function IntakeForm(props: Props) {
         ? "Save or discard your section edits before generating."
         : undefined;
   const state = proposalStatuses[status];
+  const unsavedSections = Object.keys(drafts).length > 0;
+  // The PDF shows what is saved, so it waits for edits and running work.
+  const previewBlocked =
+    dirty || unsavedSections || pending || generating || working !== null;
 
   /** The suggestion still shown, unsaved and unchanged, in a field. */
   const toReview = (key: IntakeKey) => {
@@ -227,8 +231,28 @@ export function IntakeForm(props: Props) {
             {editable && (
               <>
                 <p role="status" className="text-muted">
-                  {dirty ? "Unsaved changes" : notice}
+                  {dirty
+                    ? "Unsaved changes"
+                    : unsavedSections
+                      ? "Unsaved section edits"
+                      : notice}
                 </p>
+                {id &&
+                  props.hasContent &&
+                  (previewBlocked ? (
+                    <Button type="button" variant="secondary" disabled>
+                      Preview PDF
+                    </Button>
+                  ) : (
+                    <ButtonLink
+                      href={`/proposals/${id}/pdf`}
+                      target="_blank"
+                      prefetch={false}
+                      variant="secondary"
+                    >
+                      Preview PDF
+                    </ButtonLink>
+                  ))}
                 <Button
                   type="submit"
                   form={formId}
