@@ -398,11 +398,6 @@ function NotesStep({
 
   return (
     <div className="flex flex-col gap-6">
-      <header className="text-center">
-        <h2 className="text-xl font-semibold tracking-tight">Add meeting notes</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Optional. Use notes to pre-fill proposal details.</p>
-      </header>
-
       <section aria-labelledby={`${clientFieldsId}-title`} className="flex flex-col gap-4">
         <h3 id={`${clientFieldsId}-title`} className="text-sm font-semibold">Client details</h3>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -426,6 +421,11 @@ function NotesStep({
           ))}
         </div>
       </section>
+
+      <header className="text-center">
+        <h2 className="text-xl font-semibold tracking-tight">Add meeting notes</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Optional. Use notes to pre-fill proposal details.</p>
+      </header>
 
       <div className="flex flex-col gap-5">
         <div>

@@ -13,7 +13,6 @@ import {
 import { useProposalEditing } from "@/components/proposal/proposal-editing";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import type { ProposalStatus } from "@/lib/proposal-status";
 
 export type ReviewPanelProps = {
@@ -21,8 +20,6 @@ export type ReviewPanelProps = {
   isAdmin: boolean;
   hasContent: boolean;
   clientEmail: string | null;
-  /** The text the client would read still says [To be confirmed]. */
-  unconfirmed: boolean;
   comment: string | null;
   lastError: string | null;
   sentAt: string | null;
@@ -35,20 +32,12 @@ export function ReviewPanel(
 ) {
   const { status, isAdmin } = props;
   const editing = useProposalEditing();
-  const [accepted, setAccepted] = useState(false);
   // Only failures stay on the page; successes are toasts.
   const [failure, setFailure] = useState<string>();
   const [pending, startTransition] = useTransition();
 
   // Next keeps this page's state when you leave; old messages should not return.
   useLayoutEffect(() => () => setFailure(undefined), []);
-  // A tick is for the text it was given for.
-  const [tickedVersion, setTickedVersion] = useState(editing.version);
-  if (tickedVersion !== editing.version) {
-    setTickedVersion(editing.version);
-    setAccepted(false);
-  }
-
   const id = editing.id;
   if (!id) return null;
   const request = { id, version: editing.version };
@@ -105,17 +94,6 @@ export function ReviewPanel(
           Approving emails this version to <strong>{props.clientEmail}</strong>.
           It cannot be changed afterwards.
         </p>
-        {props.unconfirmed && (
-          <label className="flex items-start gap-2 rounded-lg bg-destructive-soft p-3 text-destructive">
-            <Checkbox
-              className="mt-0.5 bg-card"
-              checked={accepted}
-              onCheckedChange={setAccepted}
-            />
-            The proposal still says [To be confirmed], and the client will see
-            it. Send it like that.
-          </label>
-        )}
         <div className="flex flex-wrap justify-end gap-2">
           <Button
             type="button"
@@ -127,9 +105,9 @@ export function ReviewPanel(
           </Button>
           <Button
             type="button"
-            disabled={blocked || (props.unconfirmed && !accepted)}
+            disabled={blocked}
             onClick={() =>
-              run(() => approveProposal({ ...request, acceptUnconfirmed: accepted }))
+              run(() => approveProposal(request))
             }
           >
             {pending ? "Working…" : "Approve"}

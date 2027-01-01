@@ -113,7 +113,7 @@ function stored(overrides = {}) {
 }
 const request = { id: ID, version: 3 };
 const approve = (extra = {}) =>
-  approveProposal({ ...request, acceptUnconfirmed: false, ...extra });
+  approveProposal({ ...request, ...extra });
 const smtpError = (fields: object) => Object.assign(new Error("smtp"), fields);
 
 beforeEach(() => {
@@ -177,11 +177,9 @@ describe("approval", () => {
     expect(mocks.sendMail).not.toHaveBeenCalled();
   });
 
-  it("needs a tick while something is to be confirmed", async () => {
+  it("allows approval when something is to be confirmed", async () => {
     mocks.row = stored({ estimated_pricing: null });
-    await expect(approve()).resolves.toMatchObject({ status: "error" });
-    expect(mocks.row.status).toBe("pending_approval");
-    await expect(approve({ acceptUnconfirmed: true })).resolves.toMatchObject({
+    await expect(approve()).resolves.toMatchObject({
       status: "ok",
     });
   });

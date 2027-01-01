@@ -382,10 +382,12 @@ export function ProposalWorkspace(props: Props) {
               >
                 {generating ? "Generating…" : "Generate again"}
               </Button>
-              <p role="status" className="text-right text-muted-foreground">
-                {generateBlocked ??
-                  "Replaces all the written text. Earlier versions stay in the history."}
-              </p>
+              {(generateBlocked || !isAdmin) && (
+                <p role="status" className="text-right text-muted-foreground">
+                  {generateBlocked ??
+                    "Replaces all the written text. Earlier versions stay in the history."}
+                </p>
+              )}
               {generateFailure && (
                 <Alert variant="destructive">{generateFailure}</Alert>
               )}

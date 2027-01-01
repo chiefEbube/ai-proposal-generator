@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
 import { NewProposal } from "@/components/proposal/notes-step";
 import { requireUser } from "@/lib/auth";
 import { toInput } from "@/lib/intake";
@@ -20,6 +21,7 @@ export default function NewProposalPage() {
 
 async function NewProposalContent() {
   const user = await requireUser();
+  if (user.role === "admin") redirect("/approvals");
   return (
     <NewProposal
       userId={user.id}

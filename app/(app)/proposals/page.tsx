@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
 import { ProposalList } from "@/components/proposal-list";
 import { PageHeader } from "@/components/page-header";
 import { ProposalListSkeleton } from "@/components/skeletons";
@@ -14,9 +15,11 @@ import { MAX_SEARCH_LENGTH, parseSearch } from "@/lib/search";
 
 export const metadata: Metadata = { title: "Proposals · Koya Talent" };
 
-export default function ProposalsPage({
+export default async function ProposalsPage({
   searchParams,
 }: PageProps<"/proposals">) {
+  const user = await requireUser();
+  if (user.role === "admin") redirect("/approvals");
   return (
     <>
       <PageHeader
@@ -37,7 +40,6 @@ export default function ProposalsPage({
 async function Results({
   searchParams,
 }: Pick<PageProps<"/proposals">, "searchParams">) {
-  await requireUser();
   const search = parseSearch((await searchParams).q);
   const proposals = await listProposals(search);
 

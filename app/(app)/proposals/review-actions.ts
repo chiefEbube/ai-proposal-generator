@@ -141,22 +141,16 @@ export async function requestChanges(input: {
 export async function approveProposal(input: {
   id: string;
   version: number;
-  acceptUnconfirmed: boolean;
 }) {
   return review(
-    base.extend({ acceptUnconfirmed: z.boolean() }),
+    base,
     input,
     { event: "approve_refused", adminOnly: true, from: ["pending_approval"] },
-    async (context, { version, acceptUnconfirmed }) => {
+    async (context, { version }) => {
       // Everything that cannot be put right once the content is locked.
       const ready = readyDocument(context.proposal);
       if (!ready.ok) return context.refuse(ready.message);
       const unconfirmed = hasUnconfirmed(ready.document);
-      if (unconfirmed && !acceptUnconfirmed) {
-        return context.refuse(
-          "The proposal still says [To be confirmed]. Tick the box to send it like that.",
-        );
-      }
       if (!isAllowedRecipient(context.proposal.client_email!)) {
         return context.refuse("The client's email address is not on the recipient allowlist.");
       }

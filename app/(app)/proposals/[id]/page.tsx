@@ -13,7 +13,6 @@ import { contentSchema, gapsSchema } from "@/lib/proposal/content";
 import { unquotedAmounts } from "@/lib/proposal/money";
 import {
   allGaps,
-  hasUnconfirmed,
   renderProposal,
 } from "@/lib/proposal/template";
 import {
@@ -93,7 +92,6 @@ async function ProposalContent({ id }: { id: string }) {
         isAdmin: user.role === "admin",
         hasContent: true,
         clientEmail: proposal.client_email,
-        unconfirmed: hasUnconfirmed(document),
         comment,
         lastError: proposal.last_error,
         sentAt: proposal.sent_at,
@@ -101,7 +99,7 @@ async function ProposalContent({ id }: { id: string }) {
         canResolve,
       }}
       preview={<ProposalPreview document={document} />}
-      source={source && <SourceCard source={source} />}
+      source={user.role === "admin" ? null : source && <SourceCard source={source} />}
     />
   );
 }

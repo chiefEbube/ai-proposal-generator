@@ -5,8 +5,8 @@ const hrefs = (role: "admin" | "salesperson") =>
   navItemsFor(role).map((item) => item.href);
 
 describe("navItemsFor", () => {
-  it("shows Approvals to admins only", () => {
+  it("shows admins only the approval queue and log", () => {
     expect(hrefs("salesperson")).toEqual(["/proposals", "/log"]);
-    expect(hrefs("admin")).toEqual(["/proposals", "/approvals", "/log"]);
+    expect(hrefs("admin")).toEqual(["/approvals", "/log"]);
   });
 });
