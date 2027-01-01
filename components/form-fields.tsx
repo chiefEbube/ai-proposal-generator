@@ -10,7 +10,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 
 type FieldProps = {
-  label: string;
+  label: ReactNode;
   name: string;
   /** Must be unique on the page; defaults to the name. */
   id?: string;

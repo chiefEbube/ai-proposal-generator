@@ -269,7 +269,9 @@ export function IntakeForm(props: Props) {
   const blocked = (dirty && !wizard)
     ? "Save your changes before generating."
     : missing.length > 0
-      ? "Fill in and save the fields listed above first."
+      ? wizard
+        ? "Complete the required fields before generating."
+        : "Fill in and save the fields listed above first."
       : Object.keys(drafts).length > 0
         ? "Save or discard your section edits before generating."
         : undefined;
@@ -390,33 +392,24 @@ export function IntakeForm(props: Props) {
         </Card>
       )}
 
-      {editable && (
-        <Card aria-live="polite" className={wizard ? "bg-primary/5 ring-primary/15 py-0" : undefined}>
-          <CardContent className={wizard ? "flex flex-col gap-3 p-6" : "flex flex-col gap-2"}>
-          {missing.length === 0 ? (
-            <p className="font-medium">
-              All the fields needed to generate are filled in.
-            </p>
-          ) : (
-            <>
-              <h2 className="font-medium">Needed before generating</h2>
-              <ul className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
-                {missing.map((field) => (
-                  <li key={field.key}>
-                    <a
-                      href={`#${uid}-${field.key}`}
-                      className="text-primary underline"
-                    >
-                      {field.label}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-              <p className="text-muted-foreground">
-                You can save a draft without them.
-              </p>
-            </>
-          )}
+      {!wizard && editable && (
+        <Card aria-live="polite">
+          <CardContent className="flex flex-col gap-2">
+            {missing.length === 0 ? (
+              <p className="font-medium">All the fields needed to generate are filled in.</p>
+            ) : (
+              <>
+                <h2 className="font-medium">Needed before generating</h2>
+                <ul className="flex flex-wrap gap-2">
+                  {missing.map((field) => (
+                    <li key={field.key}>
+                      <a href={`#${uid}-${field.key}`} className="text-primary underline">{field.label}</a>
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-muted-foreground">You can save a draft without them.</p>
+              </>
+            )}
           </CardContent>
         </Card>
       )}
@@ -470,9 +463,17 @@ export function IntakeForm(props: Props) {
                 const shared = {
                   id: `${uid}-${key}`,
                   name: key,
-                  label: field.label,
+                  label: (
+                    <>
+                      {field.label}
+                      {wizard && field.required && (
+                        <span aria-hidden="true" className="text-destructive"> *</span>
+                      )}
+                    </>
+                  ),
                   value: values[key],
                   error: errors[key],
+                  "aria-required": wizard && field.required,
                   readOnly: !editable || generating,
                   hint: wizard
                     ? undefined
@@ -531,7 +532,7 @@ export function IntakeForm(props: Props) {
               )}
             </div>
           </div>
-          {(generateFailure || (id && (generating || blocked))) && (
+          {(generateFailure || ((id || wizard) && (generating || blocked))) && (
             <div className="flex flex-col gap-2">
               {generateFailure && <Alert variant="destructive">{generateFailure}</Alert>}
               {generating ? (
