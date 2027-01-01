@@ -2,21 +2,27 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { IntakeForm } from "@/components/proposal/intake-form";
+import { NewProposal } from "@/components/proposal/notes-step";
 import { ProposalPreview } from "@/components/proposal/proposal-preview";
-import { ReviewPanel } from "@/components/proposal/review-panel";
+import { ProposalWorkspace } from "@/components/proposal/proposal-workspace";
 import { SourceCard } from "@/components/proposal/source-card";
 import { requireUser } from "@/lib/auth";
 import { toInput } from "@/lib/intake";
 import { messageIdFor } from "@/lib/email/proposal-email";
-import { contentSchema } from "@/lib/proposal/content";
-import { hasUnconfirmed, renderProposal } from "@/lib/proposal/template";
+import { contentSchema, gapsSchema } from "@/lib/proposal/content";
+import { unquotedAmounts } from "@/lib/proposal/money";
+import {
+  allGaps,
+  hasUnconfirmed,
+  renderProposal,
+} from "@/lib/proposal/template";
 import {
   canResolveDelivery,
   getProposal,
   getReviewComment,
   getSource,
 } from "@/lib/proposals";
+import { Alert } from "@/components/ui/alert";
 import { ProposalFormSkeleton } from "@/components/skeletons";
 
 export const metadata: Metadata = { title: "Proposal · Koya Talent" };
@@ -38,45 +44,65 @@ async function ProposalContent({ id }: { id: string }) {
   const comment = await getReviewComment(proposal.id);
   const canResolve = await canResolveDelivery(proposal);
   const content = contentSchema.safeParse(proposal.content);
+  const gaps = gapsSchema.safeParse(proposal.gaps);
 
+  // Nothing readable to show yet: fill in the details and generate.
+  if (!content.success || !gaps.success) {
+    return (
+      <NewProposal
+        userId={user.id}
+        isAdmin={user.role === "admin"}
+        values={toInput(proposal)}
+        initialDraft={{
+          id: proposal.id,
+          version: proposal.version,
+          status: proposal.status,
+          values: toInput(proposal),
+          notesText: source?.text ?? "",
+          suggestions: source?.suggestions ?? undefined,
+          hasSource: source !== null && source.suggestions !== null,
+        }}
+      >
+        {proposal.content !== null && (
+          <Alert variant="destructive">
+            The generated proposal could not be read. Generate it again.
+          </Alert>
+        )}
+        <Link href={`/log/${proposal.id}`} className="self-start text-primary underline">
+          View history
+        </Link>
+      </NewProposal>
+    );
+  }
+
+  const document = renderProposal(proposal, content.data);
   return (
-    <IntakeForm
-      // A different proposal must not inherit this one's typed values.
+    <ProposalWorkspace
       key={proposal.id}
       id={proposal.id}
       version={proposal.version}
-      review={
-        <ReviewPanel
-          status={proposal.status}
-          isAdmin={user.role === "admin"}
-          hasContent={content.success}
-          clientEmail={proposal.client_email}
-          unconfirmed={
-            content.success &&
-            hasUnconfirmed(renderProposal(proposal, content.data))
-          }
-          comment={comment}
-          lastError={proposal.last_error}
-          sentAt={proposal.sent_at}
-          messageId={messageIdFor(proposal.id, proposal.version)}
-          canResolve={canResolve}
-        />
-      }
-      status={proposal.status}
       values={toInput(proposal)}
-      isAdmin={user.role === "admin"}
-      hasContent={proposal.content !== null}
-      // Version 1 has never been saved, so its suggestions are unreviewed.
-      suggestions={
-        source && proposal.version === 1 ? source.suggestions : undefined
-      }
-    >
-      <Link href={`/log/${proposal.id}`} className="self-start text-primary underline">
-        View history
-      </Link>
-      {source && <SourceCard source={source} />}
-      <ProposalPreview proposal={proposal} />
-    </IntakeForm>
+      content={content.data}
+      gaps={allGaps(proposal, gaps.data)}
+      unquoted={unquotedAmounts(
+        Object.values(content.data).flat(),
+        proposal.estimated_pricing,
+      )}
+      review={{
+        status: proposal.status,
+        isAdmin: user.role === "admin",
+        hasContent: true,
+        clientEmail: proposal.client_email,
+        unconfirmed: hasUnconfirmed(document),
+        comment,
+        lastError: proposal.last_error,
+        sentAt: proposal.sent_at,
+        messageId: messageIdFor(proposal.id, proposal.version),
+        canResolve,
+      }}
+      preview={<ProposalPreview document={document} />}
+      source={source && <SourceCard source={source} />}
+    />
   );
 }
 

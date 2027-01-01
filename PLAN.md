@@ -38,7 +38,7 @@ All writes go through server routes. API keys never reach the browser.
 | `/approvals` | Queue of proposals waiting for review | Admin |
 | `/proposals/new` | Step 1 notes (optional), step 2 intake form | Salesperson, admin |
 | `/proposals/[id]` | Edit, regenerate, preview PDF, submit | Salesperson (own), admin |
-| `/proposals/[id]` (pending) | Edit the content, send feedback (request changes) or approve | Admin |
+| `/proposals/[id]` (pending) | Approve, or make changes by editing it | Admin |
 | `/log` | Central log and CSV export | Salesperson (own), admin (all) |
 
 ## 4. Status flow
@@ -260,4 +260,4 @@ For the logging failure, the log table itself is unavailable, so the evidence is
 
 - **Email sending:** Resend's test sender only delivers to your own account address. Sending to clients needs a verified domain. Without one, use Gmail SMTP with an app password.
 - **Demo safety:** with shared admin logins, anyone holding them can send email. Use the recipient allowlist during grading.
-- **Proposed defaults to confirm:** timeline and pricing are optional; admins may approve their own proposals; admins can request changes with a comment.
+- **Proposed defaults to confirm:** timeline and pricing are optional; admins may approve their own proposals; admins make changes by editing the proposal themselves rather than sending it back with a comment.

@@ -156,7 +156,6 @@ export function SectionEditor({ content }: { content: ProposalContent }) {
 
   return (
     <>
-      <h2 className="text-base font-semibold">Edit the written sections</h2>
       {sectionKeys.map((section) => {
         const { label, fields } = sections[section];
         const stored = toDraft(content, section);
@@ -195,7 +194,7 @@ export function SectionEditor({ content }: { content: ProposalContent }) {
                 need, then discard your edit.
               </p>
             )}
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
               <Button
                 type="button"
                 onClick={() => save(section)}

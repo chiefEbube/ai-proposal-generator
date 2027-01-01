@@ -1,21 +1,18 @@
 "use client";
 
-// Submitting, reviewing and delivering: what the status allows this user to do.
-import { useId, useLayoutEffect, useState, useTransition } from "react";
+// Submitting, approving and delivering: what the status allows this user to do.
+import { useLayoutEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
   approveProposal,
-  requestChanges,
   resolveDelivery,
   retryDelivery,
   submitProposal,
   type ReviewResult,
 } from "@/app/(app)/proposals/review-actions";
 import { useProposalEditing } from "@/components/proposal/proposal-editing";
-import { TextareaField } from "@/components/form-fields";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { ProposalStatus } from "@/lib/proposal-status";
 
@@ -33,12 +30,12 @@ export type ReviewPanelProps = {
   canResolve: boolean;
 };
 
-export function ReviewPanel(props: ReviewPanelProps) {
+export function ReviewPanel(
+  props: ReviewPanelProps & { onMakeChanges: () => void },
+) {
   const { status, isAdmin } = props;
   const editing = useProposalEditing();
-  const uid = useId();
   const [accepted, setAccepted] = useState(false);
-  const [comment, setComment] = useState("");
   // Only failures stay on the page; successes are toasts.
   const [failure, setFailure] = useState<string>();
   const [pending, startTransition] = useTransition();
@@ -68,7 +65,6 @@ export function ReviewPanel(props: ReviewPanelProps) {
         const outcome = await action();
         if (outcome.status === "error") return setFailure(outcome.message);
         toast.success(outcome.message);
-        setComment("");
       } catch {
         setFailure(
           "Could not reach the server, so this is not confirmed. Reload the page to check.",
@@ -95,7 +91,7 @@ export function ReviewPanel(props: ReviewPanelProps) {
     body = (
       <Button
         type="button"
-        className="self-start"
+        className="self-end"
         disabled={blocked}
         onClick={() => run(() => submitProposal(request))}
       >
@@ -120,34 +116,25 @@ export function ReviewPanel(props: ReviewPanelProps) {
             it. Send it like that.
           </label>
         )}
-        <Button
-          type="button"
-          className="self-start"
-          disabled={blocked || (props.unconfirmed && !accepted)}
-          onClick={() =>
-            run(() => approveProposal({ ...request, acceptUnconfirmed: accepted }))
-          }
-        >
-          {pending ? "Working…" : "Approve and send"}
-        </Button>
-        <TextareaField
-          id={`${uid}-comment`}
-          name="comment"
-          label="What should change?"
-          maxLength={2000}
-          value={comment}
-          readOnly={busy}
-          onChange={(e) => setComment(e.target.value)}
-        />
-        <Button
-          type="button"
-          variant="outline"
-          className="self-start"
-          disabled={blocked || !comment.trim()}
-          onClick={() => run(() => requestChanges({ ...request, comment }))}
-        >
-          Request changes
-        </Button>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={props.onMakeChanges}
+          >
+            Make changes
+          </Button>
+          <Button
+            type="button"
+            disabled={blocked || (props.unconfirmed && !accepted)}
+            onClick={() =>
+              run(() => approveProposal({ ...request, acceptUnconfirmed: accepted }))
+            }
+          >
+            {pending ? "Working…" : "Approve"}
+          </Button>
+        </div>
       </>
     );
   } else if (status === "approved" || status === "pdf_failed" || status === "email_failed") {
@@ -166,7 +153,7 @@ export function ReviewPanel(props: ReviewPanelProps) {
         {isAdmin && (
           <Button
             type="button"
-            className="self-start"
+            className="self-end"
             disabled={busy}
             onClick={() => run(() => retryDelivery(request))}
           >
@@ -188,7 +175,7 @@ export function ReviewPanel(props: ReviewPanelProps) {
         </p>
         <p className="text-muted-foreground wrap-anywhere">Message-ID: {props.messageId}</p>
         {isAdmin && props.canResolve && (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             <Button
               type="button"
               disabled={busy}
@@ -221,18 +208,15 @@ export function ReviewPanel(props: ReviewPanelProps) {
 
   if (!body && !commentCard && !failure) return null;
   return (
-    <Card className="min-w-0">
-      <CardContent className="flex flex-col gap-3">
-        <h2 className="text-base font-semibold">Approval and delivery</h2>
-        {commentCard}
-        {body}
-        {unsaved && (status === "draft" || status === "pending_approval") && (
-          <p className="text-muted-foreground">
-            Save or discard your edits first.
-          </p>
-        )}
-        {failure && <Alert variant="destructive">{failure}</Alert>}
-      </CardContent>
-    </Card>
+    <div className="flex min-w-0 flex-col gap-3">
+      {commentCard}
+      {unsaved && (status === "draft" || status === "pending_approval") && (
+        <p className="text-right text-muted-foreground">
+          Save or discard your edits first.
+        </p>
+      )}
+      {failure && <Alert variant="destructive">{failure}</Alert>}
+      {body}
+    </div>
   );
 }

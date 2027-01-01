@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Check, CloudUpload, FileText, X } from "lucide-react";
 import { createFromNotes } from "@/app/(app)/proposals/notes-actions";
@@ -12,31 +13,59 @@ import { Alert } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { IntakeInput } from "@/lib/intake";
+import { isEditable, type ProposalStatus } from "@/lib/proposal-status";
 import { FILE_TYPES } from "@/lib/notes/limits";
 import { moveWizard, notesButtonLabel, notesInputState, validateNotesFile, type WizardStep } from "@/lib/notes/wizard";
 import { prefill, type Suggestions } from "@/lib/notes/suggestions";
 import { clearWizard, loadWizard, saveWizard, saveWizardFile } from "@/lib/notes/wizard-storage";
 
-export function NewProposal({ userId, values: defaults, isAdmin }: { userId: string; values: IntakeInput; isAdmin: boolean }) {
+export function NewProposal({
+  userId,
+  values: defaults,
+  isAdmin,
+  initialDraft,
+  children,
+}: {
+  userId: string;
+  values: IntakeInput;
+  isAdmin: boolean;
+  initialDraft?: {
+    id: string;
+    version: number;
+    status: ProposalStatus;
+    notesText: string;
+    values: IntakeInput;
+    suggestions?: Suggestions;
+    hasSource: boolean;
+  };
+  children?: ReactNode;
+}) {
   const formId = useId();
-  const [step, setStep] = useState<WizardStep>("notes");
-  const [proposalId, setProposalId] = useState<string | null>(null);
-  const [proposalVersion, setProposalVersion] = useState(0);
-  const [suggestions, setSuggestions] = useState<Suggestions | undefined>();
-  const [cached, setCached] = useState<{ revision: number; id: string; version: number; suggestions: Suggestions }>();
-  const [notesText, setNotesText] = useState("");
+  const storageUserId = initialDraft ? `${userId}:${initialDraft.id}` : userId;
+  const [step, setStep] = useState<WizardStep>(() => initialDraft ? "details" : "notes");
+  const [proposalId, setProposalId] = useState<string | null>(() => initialDraft?.id ?? null);
+  const [proposalVersion, setProposalVersion] = useState(() => initialDraft?.version ?? 0);
+  const [proposalStatus] = useState<ProposalStatus>(() => initialDraft?.status ?? "draft");
+  const canEditProposal = isEditable(proposalStatus);
+  const [suggestions, setSuggestions] = useState<Suggestions | undefined>(() => initialDraft?.suggestions);
+  const [cached, setCached] = useState<{ revision: number; id: string; version: number; suggestions: Suggestions } | undefined>(() =>
+    initialDraft?.hasSource
+      ? { revision: 0, id: initialDraft.id, version: initialDraft.version, suggestions: initialDraft.suggestions ?? {} }
+      : undefined,
+  );
+  const [notesText, setNotesText] = useState(() => initialDraft?.notesText ?? "");
   const [file, setFile] = useState<File | null>(null);
-  const [values, setValues] = useState(defaults);
+  const [values, setValues] = useState(() => initialDraft?.values ?? defaults);
   const [prefillFailed, setPrefillFailed] = useState(false);
   const [notesRevision, setNotesRevision] = useState(0);
-  const [workState, setWorkState] = useState({ saving: false, generating: false, working: false });
+  const [workState, setWorkState] = useState({ saving: false, generating: false });
   const [ready, setReady] = useState(false);
   const [advancePending, setAdvancePending] = useState(false);
   const [advanceFailure, setAdvanceFailure] = useState<string>();
 
   useEffect(() => {
     let active = true;
-    void loadWizard(userId).then((draft) => {
+    void loadWizard(storageUserId).then((draft) => {
       if (!active) return;
       if (draft) {
         setStep(draft.step);
@@ -52,12 +81,12 @@ export function NewProposal({ userId, values: defaults, isAdmin }: { userId: str
       setReady(true);
     });
     return () => { active = false; };
-  }, [userId]);
+  }, [storageUserId]);
 
   useEffect(() => {
     if (!ready) return;
     const draft = {
-      userId,
+      userId: storageUserId,
       step,
       proposalId,
       proposalVersion,
@@ -74,16 +103,20 @@ export function NewProposal({ userId, values: defaults, isAdmin }: { userId: str
     }, 100);
     const flush = () => {
       void saveWizard(draft);
-      void saveWizardFile(userId, file);
+      void saveWizardFile(storageUserId, file);
     };
     window.addEventListener("pagehide", flush);
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener("pagehide", flush);
     };
-  }, [ready, userId, step, proposalId, proposalVersion, suggestions, cached, notesRevision, notesText, file, values]);
+  }, [ready, storageUserId, step, proposalId, proposalVersion, suggestions, cached, notesRevision, notesText, file, values]);
 
   async function skipNotes() {
+    if (proposalId) {
+      setStep("details");
+      return;
+    }
     if (advancePending) return;
     setAdvancePending(true);
     setAdvanceFailure(undefined);
@@ -109,9 +142,9 @@ export function NewProposal({ userId, values: defaults, isAdmin }: { userId: str
   }
 
   function updateNotes(text: string, selectedFile: File | null) {
-    if (selectedFile !== file) void saveWizardFile(userId, selectedFile);
+    if (selectedFile !== file) void saveWizardFile(storageUserId, selectedFile);
     void saveWizard({
-      userId,
+      userId: storageUserId,
       step,
       proposalId,
       proposalVersion,
@@ -132,8 +165,8 @@ export function NewProposal({ userId, values: defaults, isAdmin }: { userId: str
     <main className="mx-auto w-full max-w-[720px] px-4 pb-12 pt-8 sm:pt-10">
       <div className="flex min-h-8 items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold tracking-tight">New proposal</h1>
-        {step === "details" && (
-          <Button type="submit" form={formId} disabled={workState.saving || workState.generating || workState.working}>
+        {step === "details" && canEditProposal && (
+        <Button type="submit" form={formId} disabled={workState.saving || workState.generating}>
             {workState.saving ? "Saving…" : "Save draft"}
           </Button>
         )}
@@ -175,7 +208,7 @@ export function NewProposal({ userId, values: defaults, isAdmin }: { userId: str
               onWorkStateChange={setWorkState}
               id={proposalId}
               version={proposalVersion}
-              status="draft"
+              status={proposalStatus}
               values={values}
               isAdmin={isAdmin}
               {...(suggestions !== undefined ? { suggestions } : {})}
@@ -187,11 +220,11 @@ export function NewProposal({ userId, values: defaults, isAdmin }: { userId: str
               }}
               onWizardComplete={() => {
                 setReady(false);
-                void clearWizard(userId);
+                void clearWizard(storageUserId);
               }}
               onCreated={() => {
                 setReady(false);
-                void clearWizard(userId);
+                void clearWizard(storageUserId);
                 setProposalId(null);
                 setProposalVersion(0);
                 setSuggestions(undefined);
@@ -203,7 +236,9 @@ export function NewProposal({ userId, values: defaults, isAdmin }: { userId: str
                 setCached(undefined);
                 setStep("notes");
               }}
-            />
+            >
+              {children}
+            </IntakeForm>
           </section>
         </>
       )}
