@@ -13,6 +13,7 @@ export const logEvents = {
   pdf_failed: "PDF failed",
   pdf_retry: "PDF retried",
   sending: "Sending started",
+  send_not_started: "Sending not started",
   sent: "Sent",
   email_failed: "Email failed",
   email_retry: "Email retried",

@@ -79,6 +79,9 @@ export async function deliver(context: Context): Promise<DeliveryResult> {
     const recorded = await transition(context, "pdf_failed", {
       p_error: describe(thrown),
     });
+    if (!recorded) {
+      await logFailure(context, "pdf_failed", { error: describe(thrown) });
+    }
     return failed(
       recorded
         ? "Approved, but the PDF could not be made. Nothing was sent. You can retry."
@@ -88,7 +91,9 @@ export async function deliver(context: Context): Promise<DeliveryResult> {
 
   // Only one request can make this move, so only one can send.
   if (!(await transition(context, "sending", { p_pdf_path: path }))) {
-    return failed("This request did not send the email. Reload the page to see the status.");
+    const message = "This request did not send the email. Reload the page to see the status.";
+    await logFailure(context, "send_not_started", { message });
+    return failed(message);
   }
   return send(context, pdf);
 }
@@ -132,13 +137,14 @@ export async function send(
     }
     await logFailure(context, "sent_not_recorded", { message_id: messageId });
     return failed(
-      "The email was sent, but that could not be recorded. Do not send it again: reload the page and mark it as sent.",
+      "The email was sent, but that could not be recorded. Do not send it again: reload the page and mark it as sent. If that button is not there yet, wait 5 minutes and reload.",
     );
   }
 
   console.error("Sending failed", proposal.id, result.outcome);
   if (result.outcome === "not_sent") {
     const recorded = await transition(context, "email_failed", { p_error: result.error });
+    if (!recorded) await logFailure(context, "email_failed", { error: result.error });
     return failed(
       recorded
         ? `The email was not sent: ${result.error}`

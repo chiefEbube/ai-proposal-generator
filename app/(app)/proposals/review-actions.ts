@@ -116,7 +116,7 @@ export async function submitProposal(input: { id: string; version: number }) {
       if (!ready.ok) return context.refuse(ready.message);
       return (await transition(context, "pending_approval"))
         ? ok("Submitted for approval.")
-        : failed("The proposal was not submitted. Reload the page and try again.");
+        : context.refuse("The proposal was not submitted. Reload the page and try again.");
     },
   );
 }
@@ -134,7 +134,7 @@ export async function requestChanges(input: {
     async (context, { comment }) =>
       (await transition(context, "changes_requested", { p_comment: comment }))
         ? ok("Changes requested.")
-        : failed("The request was not saved. Reload the page and try again."),
+        : context.refuse("The request was not saved. Reload the page and try again."),
   );
 }
 
@@ -166,7 +166,7 @@ export async function approveProposal(input: {
         p_detail: { accepted_unconfirmed: unconfirmed },
       });
       if (!approved) {
-        return failed("The proposal was not approved and nothing was sent. Reload the page.");
+        return context.refuse("The proposal was not approved and nothing was sent. Reload the page.");
       }
       return deliver(context);
     },
@@ -184,12 +184,12 @@ export async function retryDelivery(input: { id: string; version: number }) {
     },
     async (context) => {
       const { status } = context.proposal;
-      const retryFailed = failed("The retry did not start. Reload the page.");
+      const retryFailed = () => context.refuse("The retry did not start. Reload the page.");
       if (status === "email_failed") {
-        return (await transition(context, "sending")) ? send(context) : retryFailed;
+        return (await transition(context, "sending")) ? send(context) : retryFailed();
       }
       if (status === "pdf_failed" && !(await transition(context, "approved"))) {
-        return retryFailed;
+        return retryFailed();
       }
       return deliver(context);
     },
@@ -219,7 +219,7 @@ export async function resolveDelivery(input: {
             p_error: "An admin confirmed that the email was not delivered.",
             p_detail: detail,
           });
-      if (!done) return failed("The status was not changed. Reload the page.");
+      if (!done) return context.refuse("The status was not changed. Reload the page.");
       return ok(delivered ? "Marked as sent." : "Marked as not delivered. You can retry.");
     },
   );

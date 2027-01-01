@@ -11,6 +11,17 @@ const nextConfig: NextConfig = {
   // (the import of fontkit failed while the module was being evaluated).
   serverExternalPackages: ["fontkit"],
   partialPrefetching: true,
+  // No other site may frame the app, and browsers must not guess file types.
+  headers: async () => [
+    {
+      source: "/:path*",
+      headers: [
+        { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+        { key: "X-Frame-Options", value: "DENY" },
+        { key: "X-Content-Type-Options", value: "nosniff" },
+      ],
+    },
+  ],
   // The PDF fonts are read from disk at run time, which tracing cannot see.
   outputFileTracingIncludes: { "/proposals/**": ["./lib/pdf/fonts/*"] },
   experimental: {

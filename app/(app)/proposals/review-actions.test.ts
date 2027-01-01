@@ -242,6 +242,7 @@ describe("failures", () => {
     const result = await approve();
     expect(result.status).toBe("error");
     expect(result.message).toContain("Do not send it again");
+    expect(result.message).toContain("wait 5 minutes");
     expect(mocks.row.status).toBe("sending");
   });
 
@@ -249,6 +250,45 @@ describe("failures", () => {
     mocks.failing = "sending";
     await expect(approve()).resolves.toMatchObject({ status: "error" });
     expect(mocks.sendMail).not.toHaveBeenCalled();
+    expect(mocks.events).toEqual(["approved", "send_not_started"]);
+  });
+
+  it.each([
+    ["submit", "draft", "pending_approval", () => submitProposal(request), "submit_refused"],
+    [
+      "change request",
+      "pending_approval",
+      "changes_requested",
+      () => requestChanges({ ...request, comment: "No" }),
+      "request_changes_refused",
+    ],
+    ["approval", "pending_approval", "approved", () => approve(), "approve_refused"],
+    ["email retry", "email_failed", "sending", () => retryDelivery(request), "retry_refused"],
+    ["PDF retry", "pdf_failed", "approved", () => retryDelivery(request), "retry_refused"],
+    [
+      "settling",
+      "sending",
+      "sent",
+      () => resolveDelivery({ ...request, delivered: true }),
+      "resolve_refused",
+    ],
+  ])("logs a %s the database did not accept", async (_name, status, to, action, event) => {
+    mocks.row = stored({ status });
+    mocks.failing = to;
+    await expect(action()).resolves.toMatchObject({ status: "error" });
+    expect(mocks.row.status).toBe(status);
+    expect(mocks.events).toEqual([event]);
+    expect(mocks.sendMail).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["pdf_failed", () => mocks.render.mockRejectedValue(new Error("font"))],
+    ["email_failed", () => mocks.verify.mockRejectedValue(smtpError({ code: "EAUTH" }))],
+  ])("still logs %s when the status cannot change", async (event, broken) => {
+    broken();
+    mocks.failing = event;
+    await expect(approve()).resolves.toMatchObject({ status: "error" });
+    expect(mocks.events.at(-1)).toBe(event);
   });
 });
 
