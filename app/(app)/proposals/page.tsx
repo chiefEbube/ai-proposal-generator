@@ -15,11 +15,24 @@ import { MAX_SEARCH_LENGTH, parseSearch } from "@/lib/search";
 
 export const metadata: Metadata = { title: "Proposals · Koya Talent" };
 
-export default async function ProposalsPage({
+export default function ProposalsPage({
   searchParams,
 }: PageProps<"/proposals">) {
+  return (
+    <Suspense fallback={<ProposalListSkeleton search />}>
+      <ProposalsContent searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function ProposalsContent({
+  searchParams,
+}: Pick<PageProps<"/proposals">, "searchParams">) {
   const user = await requireUser();
   if (user.role === "admin") redirect("/approvals");
+  const search = parseSearch((await searchParams).q);
+  const proposals = await listProposals(search);
+
   return (
     <>
       <PageHeader
@@ -30,21 +43,6 @@ export default async function ProposalsPage({
           </Link>
         }
       />
-      <Suspense fallback={<ProposalListSkeleton search />}>
-        <Results searchParams={searchParams} />
-      </Suspense>
-    </>
-  );
-}
-
-async function Results({
-  searchParams,
-}: Pick<PageProps<"/proposals">, "searchParams">) {
-  const search = parseSearch((await searchParams).q);
-  const proposals = await listProposals(search);
-
-  return (
-    <>
       <Form action="/proposals" role="search" className="flex gap-2">
         <Input
           // Remount when the URL changes, so the box matches the results.
