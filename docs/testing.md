@@ -53,11 +53,11 @@ from public.profiles p join auth.users u on u.id = p.id;
 
 ### "Prepare a pending proposal"
 
-Several scenarios need one. As the **salesperson**: **New proposal** → **Skip** → enter the sample intake → **Save draft** → **Generate proposal** → **Submit for approval**. The status reads **Pending approval**. Keep the address bar: the last part of the URL is the proposal ID.
+Several scenarios need one. As the **salesperson**: **New proposal** → **Skip notes** → enter the sample intake on Step 2 → **Save draft** → **Generate proposal** → **Submit for approval**. The status reads **Pending approval**. Keep the address bar: the last part of the URL is the proposal ID.
 
 ## 1. Normal generation
 
-1. As the salesperson: **New proposal** → **Skip**, enter the sample intake, **Save draft**, **Generate proposal**.
+1. As the salesperson: **New proposal** → **Skip notes**, enter the sample intake, **Save draft**, **Generate proposal**.
 2. Check the text shows the title, "Prepared by", the date and sections 1 to 6: Introduction, Proposed Solution, Deliverables, Timeline, Pricing, Next Steps.
 3. Check the timeline and price are exactly what you typed.
 4. Click **Preview PDF** and read every page, including the ₦ sign.
@@ -66,7 +66,7 @@ Screenshot: the generated proposal and the PDF.
 
 ## 2. Missing information
 
-1. **New proposal** → **Skip**. Enter the sample intake but leave **Company name**, **Proposed timeline** and **Estimated pricing** empty. **Save draft**.
+1. **New proposal** → **Skip notes**. Enter the sample intake but leave **Company name**, **Proposed timeline** and **Estimated pricing** empty. **Save draft**.
 2. Expected: "Needed before generating" lists Company name, and **Generate proposal** is disabled. Screenshot.
 3. Fill in Company name, **Save draft**, **Generate proposal**.
 4. Expected: Timeline and Pricing read `[To be confirmed]`, and "Gaps to fill" asks for both. No price or duration is made up anywhere. Screenshot.
@@ -74,7 +74,7 @@ Screenshot: the generated proposal and the PDF.
 
 ## 3. Supporting material
 
-1. As the salesperson: **New proposal**. Paste these notes and click **Use these notes**:
+1. As the salesperson: **New proposal**. Paste these notes and click **Next**:
 
    > Call with Ada Obi at Brightpath Clinics. The front desk shares one WhatsApp number on a single phone that three receptionists pass between them, so messages get missed. Many patients write in Yoruba. Ada wants booking questions answered automatically and appointment requests collected after hours. We suggested an assistant, a request form, a staff handover view and training. Their budget is around ₦4,000,000.
 

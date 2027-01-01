@@ -55,6 +55,7 @@ describe("createFromNotes", () => {
     await expect(createFromNotes(form({ text: notes }))).resolves.toEqual({
       status: "created",
       id: ID,
+      suggestions: { company_name: { value: "Acme", passage: "Ada at Acme" } },
     });
     expect(saved()).toMatchObject({
       p_actor_id: "session-user",
@@ -97,7 +98,7 @@ describe("createFromNotes", () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
-  it("keeps the notes and logs the failure when the pre-fill fails", async () => {
+  it("stays on notes and creates nothing when the pre-fill fails", async () => {
     mocks.extract.mockResolvedValue({
       ok: false,
       code: "refused",
@@ -105,17 +106,10 @@ describe("createFromNotes", () => {
       requestId: "req_2",
     });
     await expect(createFromNotes(form({ text: notes }))).resolves.toMatchObject({
-      status: "created",
+      status: "error",
+      message: expect.stringContaining("Could not pre-fill"),
     });
-    expect(saved()).toMatchObject({ p_suggestions: null });
-    expect(mocks.rpc).toHaveBeenCalledWith(
-      "log_failure",
-      expect.objectContaining({
-        p_proposal_id: ID,
-        p_event: "extract_failed",
-        p_detail: expect.objectContaining({ request_id: "req_2" }),
-      }),
-    );
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
   it("creates nothing when the file cannot be stored", async () => {

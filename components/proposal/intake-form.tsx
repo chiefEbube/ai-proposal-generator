@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   useId,
+  useEffect,
   useLayoutEffect,
   useState,
   useTransition,
@@ -13,7 +14,11 @@ import {
 import { toast } from "sonner";
 import { InputField, TextareaField } from "@/components/form-fields";
 import { PageHeader } from "@/components/page-header";
-import { generateProposal, saveIntake } from "@/app/(app)/proposals/actions";
+import {
+  generateProposal,
+  saveIntake,
+  type SaveResult,
+} from "@/app/(app)/proposals/actions";
 import {
   ProposalEditing,
   type Drafts,
@@ -21,7 +26,6 @@ import {
 } from "@/components/proposal/proposal-editing";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
@@ -71,6 +75,13 @@ type Props = {
   suggestions?: Suggestions | null;
   /** Called after the first save creates the proposal. */
   onCreated?: () => void;
+  /** Called when Generate creates the draft it will generate from. */
+  onDraftSaved?: (id: string, version: number, values: IntakeInput) => void;
+  /** Return to meeting notes while keeping the intake fields mounted. */
+  onPrevious?: () => void;
+  /** Wizard header action state. */
+  wizardFormId?: string;
+  onWorkStateChange?: (state: { saving: boolean; generating: boolean; working: boolean }) => void;
   /** Approval and delivery, shown above the form. */
   review?: ReactNode;
   /** The notes and the generated proposal, shown below the form. */
@@ -82,10 +93,12 @@ const same = (a: IntakeInput, b: IntakeInput) =>
 
 export function IntakeForm(props: Props) {
   const { id, status, isAdmin } = props;
+  const wizard = props.onPrevious !== undefined;
+  const onWorkStateChange = props.onWorkStateChange;
   const router = useRouter();
   // Hidden pages stay in the document, so ids must not repeat between them.
   const uid = useId();
-  const formId = `${uid}-intake`;
+  const formId = props.wizardFormId ?? `${uid}-intake`;
 
   // What the database holds, as far as this form knows.
   const [saved, setSaved] = useState({
@@ -104,6 +117,18 @@ export function IntakeForm(props: Props) {
   // Held here so this form and the section editor share one version.
   const [drafts, setDrafts] = useState<Drafts>({});
   const [working, setWorking] = useState<Working>(null);
+
+  useEffect(() => {
+    if (!props.suggestions) return;
+    // Notes extraction is asynchronous; apply new suggestions only to fields
+    // that are still empty so going back never replaces what the user typed.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setValues((previous) => prefill(previous, props.suggestions ?? {}));
+  }, [props.suggestions]);
+
+  useEffect(() => {
+    onWorkStateChange?.({ saving: pending, generating, working: working !== null });
+  }, [pending, generating, working, onWorkStateChange]);
 
   const dirty = !same(values, saved.values);
 
@@ -184,12 +209,48 @@ export function IntakeForm(props: Props) {
   }
 
   function generate() {
-    if (!id || pending || generating || working) return;
+    if (pending || generating || working) return;
     setGenerateFailure(undefined);
+    setFailure(undefined);
     startGenerating(async () => {
+      let proposalId = id;
+      let proposalVersion = saved.version;
+
+      if (wizard && (proposalId === null || dirty)) {
+        const checked = validateIntake(values);
+        if (!checked.ok) return showErrors(checked.errors);
+
+        const submitted = values;
+        let savedDraft: SaveResult;
+        try {
+          savedDraft = await saveIntake({
+            id: proposalId,
+            version: saved.version,
+            values: submitted,
+          });
+        } catch {
+          setFailure(
+            "Could not reach the server, so the save is not confirmed. Check your connection and try again.",
+          );
+          return;
+        }
+
+        if (savedDraft.status === "invalid") return showErrors(savedDraft.errors);
+        if (savedDraft.status === "error") return setFailure(savedDraft.message);
+
+        proposalId = savedDraft.id;
+        proposalVersion = savedDraft.version;
+        setSaved({ version: savedDraft.version, values: savedDraft.values });
+        setValues(savedDraft.values);
+        if (id === null) {
+          props.onDraftSaved?.(savedDraft.id, savedDraft.version, savedDraft.values);
+        }
+      }
+
+      if (!proposalId) return;
       let result;
       try {
-        result = await generateProposal({ id, version: saved.version });
+        result = await generateProposal({ id: proposalId, version: proposalVersion });
       } catch {
         setGenerateFailure(
           "Could not reach the server, so generation is not confirmed. Reload the page to check.",
@@ -201,10 +262,11 @@ export function IntakeForm(props: Props) {
       const { version } = result;
       setSaved((previous) => ({ ...previous, version }));
       toast.success("Proposal generated.");
+      if (wizard) router.push(`/proposals/${proposalId}`);
     });
   }
 
-  const blocked = dirty
+  const blocked = (dirty && !wizard)
     ? "Save your changes before generating."
     : missing.length > 0
       ? "Fill in and save the fields listed above first."
@@ -242,9 +304,10 @@ export function IntakeForm(props: Props) {
 
   return (
     <>
-      <PageHeader
-        title={id ? saved.values.company_name || "Proposal" : "New proposal"}
-        action={
+      {!props.onPrevious && (
+        <PageHeader
+          title={id ? saved.values.company_name || "Proposal" : "New proposal"}
+          action={
           <div className="flex flex-wrap items-center gap-3">
             {id && <StatusBadge tone={state.tone}>{state.label}</StatusBadge>}
             {editable && (
@@ -286,22 +349,24 @@ export function IntakeForm(props: Props) {
               </>
             )}
           </div>
-        }
-      />
+          }
+        />
+      )}
 
+      <div className={wizard ? "flex flex-col gap-6" : undefined}>
       {failure && <Alert variant="destructive">{failure}</Alert>}
 
       {!editable && (
-        <Card>
-          <CardContent>
+        <Card className={wizard ? "bg-muted/60 ring-border/60 py-0" : undefined}>
+          <CardContent className={wizard ? "p-6" : undefined}>
             This proposal is {state.label.toLowerCase()}, so its details can no
             longer be changed.
           </CardContent>
         </Card>
       )}
       {status === "pending_approval" && (
-        <Card>
-          <CardContent>
+        <Card className={wizard ? "bg-primary/5 ring-primary/15 py-0" : undefined}>
+          <CardContent className={wizard ? "p-6" : undefined}>
             {isAdmin
               ? "Under review. Your changes keep it in the approval queue."
               : "Waiting for approval. Saving a change or generating again sends it back to draft, and it will need submitting again."}
@@ -314,20 +379,20 @@ export function IntakeForm(props: Props) {
       )}
 
       {editable && props.suggestions !== undefined && (
-        <Card>
-          <CardContent>
+        <Card className={wizard ? "bg-muted/50 py-0" : undefined}>
+          <CardContent className={wizard ? "p-6" : undefined}>
             {props.suggestions === null
               ? "Your notes were saved, but the form could not be pre-filled from them. Fill it in yourself."
               : intakeFields.some(({ key }) => toReview(key))
-                ? "Fields marked Review were filled from your notes and are not saved yet. Check each one, then save."
+                ? "Some fields were filled from your notes and are not saved yet. Check them, then save."
                 : "No fields from your notes are waiting for review."}
           </CardContent>
         </Card>
       )}
 
       {editable && (
-        <Card aria-live="polite">
-          <CardContent className="flex flex-col gap-2">
+        <Card aria-live="polite" className={wizard ? "bg-primary/5 ring-primary/15 py-0" : undefined}>
+          <CardContent className={wizard ? "flex flex-col gap-3 p-6" : "flex flex-col gap-2"}>
           {missing.length === 0 ? (
             <p className="font-medium">
               All the fields needed to generate are filled in.
@@ -335,7 +400,7 @@ export function IntakeForm(props: Props) {
           ) : (
             <>
               <h2 className="font-medium">Needed before generating</h2>
-              <ul className="flex flex-wrap gap-2">
+              <ul className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
                 {missing.map((field) => (
                   <li key={field.key}>
                     <a
@@ -356,7 +421,7 @@ export function IntakeForm(props: Props) {
         </Card>
       )}
 
-      {editable && id && (
+      {editable && id && !props.onPrevious && (
         <Card>
           <CardContent className="flex flex-col items-start gap-2">
           <Button
@@ -391,18 +456,17 @@ export function IntakeForm(props: Props) {
         id={formId}
         onSubmit={submit}
         noValidate
-        className="flex flex-col gap-4"
+        className={wizard ? "flex flex-col gap-6" : "flex flex-col gap-4"}
       >
         {groups.map((group) => (
-          <Card key={group.title}>
-            <CardContent>
-            <FieldSet className="min-w-0 gap-0">
+          <Card key={group.title} className={wizard ? "py-0" : undefined}>
+            <CardContent className={wizard ? "p-6" : undefined}>
+            <FieldSet className={wizard ? "min-w-0 gap-5" : "min-w-0 gap-0"}>
               <FieldLegend className="font-semibold">{group.title}</FieldLegend>
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className={wizard ? "grid gap-5 md:grid-cols-2" : "grid gap-4 md:grid-cols-2"}>
               {group.keys.map((key) => {
                 const field = intakeFields.find((f) => f.key === key)!;
                 const needed = editable && missing.includes(field);
-                const suggested = toReview(key);
                 const shared = {
                   id: `${uid}-${key}`,
                   name: key,
@@ -410,18 +474,15 @@ export function IntakeForm(props: Props) {
                   value: values[key],
                   error: errors[key],
                   readOnly: !editable || generating,
-                  hint: suggested ? (
-                    <>
-                      <Badge variant="secondary">Review</Badge> From your notes: “
-                      {suggested.passage}”
-                    </>
-                  ) : needed
-                    ? [("hint" in field && field.hint) || "", "Needed to generate."]
-                        .filter(Boolean)
-                        .join(" ")
-                    : "hint" in field
-                      ? field.hint
-                      : undefined,
+                  hint: wizard
+                    ? undefined
+                    : needed
+                      ? [("hint" in field && field.hint) || "", "Needed to generate."]
+                          .filter(Boolean)
+                          .join(" ")
+                      : "hint" in field
+                        ? field.hint
+                        : undefined,
                 };
                 return field.kind === "multiline" ? (
                   <div key={key} className="col-span-full">
@@ -447,14 +508,51 @@ export function IntakeForm(props: Props) {
         ))}
       </form>
 
+      {props.onPrevious && (
+        <footer className="flex flex-col gap-3 border-t border-border pt-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={pending || generating || working !== null}
+              onClick={props.onPrevious}
+            >
+              Previous
+            </Button>
+            <div className="ml-auto flex flex-wrap justify-end gap-3">
+              {editable && (id || wizard) && (
+                <Button
+                  type="button"
+                  onClick={generate}
+                  disabled={pending || generating || working !== null || blocked !== undefined}
+                >
+                  {generating ? "Generating…" : props.hasContent ? "Generate again" : "Generate proposal"}
+                </Button>
+              )}
+            </div>
+          </div>
+          {(generateFailure || (id && (generating || blocked))) && (
+            <div className="flex flex-col gap-2">
+              {generateFailure && <Alert variant="destructive">{generateFailure}</Alert>}
+              {generating ? (
+                <p role="status" className="text-sm text-muted-foreground">Writing the proposal. This can take a minute or two.</p>
+              ) : blocked && <p className="text-sm text-muted-foreground">{blocked}</p>}
+            </div>
+          )}
+        </footer>
+      )}
+
       <ProposalEditing value={editing}>
         {props.children}
       </ProposalEditing>
 
       <div>
-        <Link href="/proposals" className={buttonVariants({ variant: "ghost" })}>
-          Back to proposals
-        </Link>
+        {!props.onPrevious && (
+          <Link href="/proposals" className={buttonVariants({ variant: "ghost" })}>
+            Back to proposals
+          </Link>
+        )}
+      </div>
       </div>
     </>
   );

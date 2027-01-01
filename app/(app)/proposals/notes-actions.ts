@@ -11,11 +11,12 @@ import {
 } from "@/lib/notes/extract";
 import { MAX_FILE_BYTES } from "@/lib/notes/limits";
 import { usableSuggestions } from "@/lib/notes/suggestions";
+import type { Suggestions } from "@/lib/notes/suggestions";
 import { extractIntake } from "@/lib/proposal/generate";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export type NotesResult =
-  | { status: "created"; id: string }
+  | { status: "created"; id: string; suggestions: Suggestions }
   | { status: "error"; message: string };
 
 const BUCKET = "proposal-files";
@@ -52,6 +53,10 @@ export async function createFromNotes(form: FormData): Promise<NotesResult> {
       : checkText(pasted as string);
     if (!notes.ok) return error(notes.message);
 
+    const reply = await extractIntake(notes.text);
+    if (!reply.ok) return error(`Could not pre-fill from these notes. ${reply.message}`);
+    const suggestions = usableSuggestions(reply.data, notes.text);
+
     const admin = createAdminClient();
     const storage = admin.storage.from(BUCKET);
     let path: string | null = null;
@@ -68,8 +73,6 @@ export async function createFromNotes(form: FormData): Promise<NotesResult> {
       }
     }
 
-    const reply = await extractIntake(notes.text);
-
     saving = true;
     const { data, error: failure } = await admin.rpc(
       "create_proposal_from_notes",
@@ -80,9 +83,7 @@ export async function createFromNotes(form: FormData): Promise<NotesResult> {
         p_extracted_text: notes.text,
         p_file_name: file?.name.slice(0, 200) ?? null,
         p_storage_path: path,
-        p_suggestions: reply.ok
-          ? usableSuggestions(reply.data, notes.text)
-          : null,
+        p_suggestions: suggestions,
         p_detail: { request_id: reply.requestId },
       },
     );
@@ -95,23 +96,8 @@ export async function createFromNotes(form: FormData): Promise<NotesResult> {
       return error(NOT_SAVED);
     }
 
-    if (!reply.ok) {
-      const { error: logFailure } = await admin.rpc("log_failure", {
-        p_actor_id: user.id,
-        p_proposal_id: data.id,
-        p_event: "extract_failed",
-        p_detail: {
-          code: reply.code,
-          message: reply.message,
-          request_id: reply.requestId,
-        },
-      });
-      if (logFailure) {
-        console.error("Logging a failed pre-fill failed", data.id, reply.code, logFailure.code);
-      }
-    }
     revalidatePath("/", "layout");
-    return { status: "created", id: data.id };
+    return { status: "created", id: data.id, suggestions };
   } catch (thrown) {
     console.error("Saving notes failed", thrown instanceof Error ? thrown.message : "");
     // A save that threw may still have been applied, so its file is kept.
