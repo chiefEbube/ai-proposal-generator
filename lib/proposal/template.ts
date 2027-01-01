@@ -21,6 +21,29 @@ const p = (text: string): Block => ({ type: "paragraph", text });
 const h = (text: string): Block => ({ type: "subheading", text });
 export const or = (value: string | null) => value?.trim() || TO_BE_CONFIRMED;
 
+const pricingAmount = String.raw`[0-9][0-9,]*(?:\.[0-9]+)?(?:\s?(?:k|m|bn)|\s(?:thousand|million|billion))?`;
+const nairaMarker = String.raw`(?:₦|(?<![a-z])NGN|(?<![a-z])N(?=\s*\d)|naira)`;
+const otherCurrency = String.raw`(?:USD|GBP|EUR|dollars?|pounds?|euros?)`;
+const timeOrRate = String.raw`(?:\s*%|\s*(?:days?|weeks?|months?|years?|installments?|payments?|phases?|milestones?)\b)`;
+
+/** Prices in this proposal are always shown in naira. */
+export function formatPricing(value: string | null) {
+  if (!value) return TO_BE_CONFIRMED;
+  return value
+    .replace(new RegExp(`${nairaMarker}\\s*(${pricingAmount})`, "gi"), "₦$1")
+    .replace(new RegExp(`(${pricingAmount})\\s*${nairaMarker}`, "gi"), "₦$1")
+    .replace(
+      new RegExp(`(?<![\\p{L}\\d₦$£€])(${pricingAmount})(?![\\p{L}\\d]|${timeOrRate})`, "giu"),
+      (match, _amount: string, offset: number, source: string) => {
+        const before = source.slice(0, offset);
+        const after = source.slice(offset + match.length);
+        if (new RegExp(`(?:[\\$£€]|${otherCurrency})\\s*$`, "i").test(before)) return match;
+        if (new RegExp(`^\\s*(?:[$£€]|${otherCurrency}\\b)`, "i").test(after)) return match;
+        return `₦${match}`;
+      },
+    );
+}
+
 export function longDate(value: string | null) {
   if (!value) return TO_BE_CONFIRMED;
   return new Intl.DateTimeFormat("en-GB", {
@@ -81,7 +104,7 @@ export function renderProposal(
         heading: "5. Pricing",
         blocks: [
           p("The estimated cost for this engagement is:"),
-          p(or(values.estimated_pricing)),
+          p(formatPricing(values.estimated_pricing)),
           p("If your needs change during the project, we will work with you to adjust the scope and pricing."),
         ],
       },
