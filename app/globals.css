@@ -94,6 +94,30 @@
 
   --font-sans: var(--font-geist-sans), system-ui, sans-serif;
   --font-heading: var(--font-sans);
+
+  /* The AI loader (components/proposal/ai-working-dialog). */
+  --animate-scan: scan 2.4s ease-in-out infinite alternate;
+  --animate-write: write 2.8s ease-out infinite backwards;
+  --animate-shimmer: shimmer 2.5s linear infinite;
+  --animate-twinkle: twinkle 2s ease-in-out infinite;
+
+  @keyframes scan {
+    from { transform: translateY(-100%); }
+    to { transform: translateY(220%); }
+  }
+  @keyframes write {
+    0% { transform: scaleX(0); opacity: 0; }
+    35%, 85% { transform: scaleX(1); opacity: 1; }
+    100% { transform: scaleX(1); opacity: 0; }
+  }
+  @keyframes shimmer {
+    from { background-position: 100% 0; }
+    to { background-position: -100% 0; }
+  }
+  @keyframes twinkle {
+    0%, 100% { transform: scale(0.7) rotate(0deg); opacity: 0.4; }
+    50% { transform: scale(1.1) rotate(12deg); opacity: 1; }
+  }
 }
 
 @layer base {

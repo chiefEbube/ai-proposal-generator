@@ -1,11 +1,12 @@
 "use client";
 
-import { startTransition, useId, useLayoutEffect, useState } from "react";
+import { startTransition, useId, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   regenerateProposalSection,
   saveSection,
 } from "@/app/(app)/proposals/actions";
+import { AiWorkingDialog } from "@/components/proposal/ai-working-dialog";
 import { useProposalEditing } from "@/components/proposal/proposal-editing";
 import { InputField, TextareaField } from "@/components/form-fields";
 import { Alert } from "@/components/ui/alert";
@@ -36,6 +37,7 @@ export function SectionEditor({ content }: { content: ProposalContent }) {
     Partial<Record<SectionKey, string>>
   >({});
   const [message, setMessage] = useState<Message>();
+  const regenerateButtons = useRef<Partial<Record<SectionKey, HTMLButtonElement>>>({});
 
   // Next keeps this page's state when you leave; old messages should not return.
   useLayoutEffect(() => () => setMessage(undefined), []);
@@ -227,6 +229,9 @@ export function SectionEditor({ content }: { content: ProposalContent }) {
             />
             <div className="flex flex-wrap items-center gap-2">
               <Button
+                ref={(button) => {
+                  if (button) regenerateButtons.current[section] = button;
+                }}
                 type="button"
                 variant="outline"
                 onClick={() => regenerate(section)}
@@ -236,12 +241,21 @@ export function SectionEditor({ content }: { content: ProposalContent }) {
                 {action === "regenerate" ? "Regenerating…" : "Regenerate"}
               </Button>
               <p role="status" className="text-muted-foreground">
-                {action === "regenerate"
-                  ? "Rewriting this section. This can take a minute."
-                  : blocked}
+                {blocked}
               </p>
             </div>
             {own?.failure && <Alert variant="destructive">{own.failure}</Alert>}
+            <AiWorkingDialog
+              open={action === "regenerate"}
+              variant="writing"
+              title={`Rewriting: ${label}`}
+              lines={[
+                "Reading the current text",
+                "Reworking the wording",
+                "Keeping to the proposal details",
+              ]}
+              finalFocus={() => regenerateButtons.current[section] ?? null}
+            />
             </CardContent>
           </Card>
         );

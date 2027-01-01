@@ -6,6 +6,7 @@ import {
   useId,
   useEffect,
   useLayoutEffect,
+  useRef,
   useState,
   useTransition,
   type FormEvent,
@@ -19,6 +20,7 @@ import {
   saveIntake,
   type SaveResult,
 } from "@/app/(app)/proposals/actions";
+import { AiWorkingDialog } from "@/components/proposal/ai-working-dialog";
 import {
   ProposalEditing,
   type Drafts,
@@ -114,6 +116,9 @@ export function IntakeForm(props: Props) {
   const [pending, startTransition] = useTransition();
   const [generating, startGenerating] = useTransition();
   const [generateFailure, setGenerateFailure] = useState<string>();
+  const generateButton = useRef<HTMLButtonElement>(null);
+  // A field the server refused, to focus once the loader has closed.
+  const refusedField = useRef<string>(null);
   // Held here so this form and the section editor share one version.
   const [drafts, setDrafts] = useState<Drafts>({});
   const [working, setWorking] = useState<Working>(null);
@@ -156,11 +161,17 @@ export function IntakeForm(props: Props) {
     setErrors((previous) => ({ ...previous, [key]: undefined }));
   }
 
-  function showErrors(found: IntakeErrors) {
+  /** Marks the fields and returns the id of the first one. */
+  function markErrors(found: IntakeErrors) {
     setErrors(found);
     setFailure("Not saved. Correct the fields marked below.");
     const first = intakeFields.find(({ key }) => found[key]);
-    if (first) document.getElementById(`${uid}-${first.key}`)?.focus();
+    return first ? `${uid}-${first.key}` : null;
+  }
+
+  function showErrors(found: IntakeErrors) {
+    const first = markErrors(found);
+    if (first) document.getElementById(first)?.focus();
   }
 
   function submit(event: FormEvent) {
@@ -212,14 +223,19 @@ export function IntakeForm(props: Props) {
     if (pending || generating || working) return;
     setGenerateFailure(undefined);
     setFailure(undefined);
+    refusedField.current = null;
+    const saveFirst = wizard && (id === null || dirty);
+    // Checked before the loader opens, so the field can take focus.
+    if (saveFirst) {
+      const checked = validateIntake(values);
+      if (!checked.ok) return showErrors(checked.errors);
+      setErrors({});
+    }
     startGenerating(async () => {
       let proposalId = id;
       let proposalVersion = saved.version;
 
-      if (wizard && (proposalId === null || dirty)) {
-        const checked = validateIntake(values);
-        if (!checked.ok) return showErrors(checked.errors);
-
+      if (saveFirst) {
         const submitted = values;
         let savedDraft: SaveResult;
         try {
@@ -235,7 +251,10 @@ export function IntakeForm(props: Props) {
           return;
         }
 
-        if (savedDraft.status === "invalid") return showErrors(savedDraft.errors);
+        if (savedDraft.status === "invalid") {
+          refusedField.current = markErrors(savedDraft.errors);
+          return;
+        }
         if (savedDraft.status === "error") return setFailure(savedDraft.message);
 
         proposalId = savedDraft.id;
@@ -418,6 +437,7 @@ export function IntakeForm(props: Props) {
         <Card>
           <CardContent className="flex flex-col items-start gap-2">
           <Button
+            ref={generateButton}
             type="button"
             onClick={generate}
             disabled={
@@ -431,12 +451,10 @@ export function IntakeForm(props: Props) {
                 : "Generate proposal"}
           </Button>
           <p role="status" className="text-muted-foreground">
-            {generating
-              ? "Writing the proposal. This can take a minute or two."
-              : (blocked ??
-                (props.hasContent
-                  ? "Replaces the generated text below. Earlier versions stay in the history."
-                  : ""))}
+            {blocked ??
+              (props.hasContent
+                ? "Replaces the generated text below. Earlier versions stay in the history."
+                : "")}
           </p>
           {generateFailure && (
             <Alert variant="destructive">{generateFailure}</Alert>
@@ -523,6 +541,7 @@ export function IntakeForm(props: Props) {
             <div className="ml-auto flex flex-wrap justify-end gap-3">
               {editable && (id || wizard) && (
                 <Button
+                  ref={generateButton}
                   type="button"
                   onClick={generate}
                   disabled={pending || generating || working !== null || blocked !== undefined}
@@ -532,12 +551,10 @@ export function IntakeForm(props: Props) {
               )}
             </div>
           </div>
-          {(generateFailure || ((id || wizard) && (generating || blocked))) && (
+          {(generateFailure || ((id || wizard) && blocked)) && (
             <div className="flex flex-col gap-2">
               {generateFailure && <Alert variant="destructive">{generateFailure}</Alert>}
-              {generating ? (
-                <p role="status" className="text-sm text-muted-foreground">Writing the proposal. This can take a minute or two.</p>
-              ) : blocked && <p className="text-sm text-muted-foreground">{blocked}</p>}
+              {blocked && <p className="text-sm text-muted-foreground">{blocked}</p>}
             </div>
           )}
         </footer>
@@ -546,6 +563,24 @@ export function IntakeForm(props: Props) {
       <ProposalEditing value={editing}>
         {props.children}
       </ProposalEditing>
+
+      <AiWorkingDialog
+        open={generating}
+        variant="writing"
+        title="Writing your proposal"
+        detail={values.company_name.trim() || undefined}
+        lines={[
+          "Drafting the needs summary",
+          "Shaping the project scope",
+          "Outlining the recommended approach",
+          "Listing the deliverables",
+        ]}
+        finalFocus={() =>
+          refusedField.current
+            ? document.getElementById(refusedField.current)
+            : generateButton.current
+        }
+      />
 
       <div>
         {!props.onPrevious && (

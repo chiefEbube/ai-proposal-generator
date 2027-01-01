@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useId, useRef, useState, useTransition } from "react";
 import { Check, CloudUpload, FileText, X } from "lucide-react";
 import { createFromNotes } from "@/app/(app)/proposals/notes-actions";
+import { AiWorkingDialog } from "@/components/proposal/ai-working-dialog";
 import { IntakeForm } from "@/components/proposal/intake-form";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert } from "@/components/ui/alert";
@@ -123,6 +124,7 @@ function NotesStep({
   const fileId = useId();
   const textId = useId();
   const fileInput = useRef<HTMLInputElement>(null);
+  const nextButton = useRef<HTMLButtonElement>(null);
   const [text, setText] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [failure, setFailure] = useState<string>();
@@ -263,13 +265,30 @@ function NotesStep({
 
       {failure && <Alert variant="destructive" role="alert">{failure}</Alert>}
       {failed && !failure && <p className="text-sm text-muted-foreground">You can continue without notes.</p>}
-      <Button type="button" className="w-full" disabled={pending} onClick={proceed}>
+      <Button ref={nextButton} type="button" className="w-full" disabled={pending} onClick={proceed}>
         {pending ? "Reading your notes…" : notesButtonLabel(text, file)}
       </Button>
-      {pending && <p role="status" className="text-center text-sm text-muted-foreground">This can take a minute.</p>}
+      <AiWorkingDialog
+        open={pending}
+        variant="reading"
+        title="Reading your notes"
+        detail={file ? file.name : wordCount(text)}
+        lines={[
+          "Looking for the client and company",
+          "Looking for goals and challenges",
+          "Looking for services and timeline",
+          "Looking for pricing",
+        ]}
+        finalFocus={() => nextButton.current}
+      />
       <Link href="/proposals" className={`${buttonVariants({ variant: "link" })} mx-auto`}>Back to proposals</Link>
     </div>
   );
+}
+
+function wordCount(text: string) {
+  const count = text.trim().split(/\s+/).filter(Boolean).length;
+  return `${count.toLocaleString("en")} ${count === 1 ? "word" : "words"} of notes`;
 }
 
 function formatSize(size: number) {
