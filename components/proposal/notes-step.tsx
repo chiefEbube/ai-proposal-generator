@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Check, CloudUpload, FileText, X } from "lucide-react";
 import { createFromNotes } from "@/app/(app)/proposals/notes-actions";
+import { saveIntake } from "@/app/(app)/proposals/actions";
 import { AiWorkingDialog } from "@/components/proposal/ai-working-dialog";
 import { IntakeForm } from "@/components/proposal/intake-form";
 import { Textarea } from "@/components/ui/textarea";
@@ -13,17 +14,119 @@ import { Input } from "@/components/ui/input";
 import type { IntakeInput } from "@/lib/intake";
 import { FILE_TYPES } from "@/lib/notes/limits";
 import { moveWizard, notesButtonLabel, notesInputState, validateNotesFile, type WizardStep } from "@/lib/notes/wizard";
-import type { Suggestions } from "@/lib/notes/suggestions";
+import { prefill, type Suggestions } from "@/lib/notes/suggestions";
+import { clearWizard, loadWizard, saveWizard, saveWizardFile } from "@/lib/notes/wizard-storage";
 
-export function NewProposal({ values, isAdmin }: { values: IntakeInput; isAdmin: boolean }) {
+export function NewProposal({ userId, values: defaults, isAdmin }: { userId: string; values: IntakeInput; isAdmin: boolean }) {
   const formId = useId();
   const [step, setStep] = useState<WizardStep>("notes");
   const [proposalId, setProposalId] = useState<string | null>(null);
+  const [proposalVersion, setProposalVersion] = useState(0);
   const [suggestions, setSuggestions] = useState<Suggestions | undefined>();
-  const [cached, setCached] = useState<{ revision: number; id: string; suggestions: Suggestions }>();
+  const [cached, setCached] = useState<{ revision: number; id: string; version: number; suggestions: Suggestions }>();
+  const [notesText, setNotesText] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [values, setValues] = useState(defaults);
   const [prefillFailed, setPrefillFailed] = useState(false);
   const [notesRevision, setNotesRevision] = useState(0);
   const [workState, setWorkState] = useState({ saving: false, generating: false, working: false });
+  const [ready, setReady] = useState(false);
+  const [advancePending, setAdvancePending] = useState(false);
+  const [advanceFailure, setAdvanceFailure] = useState<string>();
+
+  useEffect(() => {
+    let active = true;
+    void loadWizard(userId).then((draft) => {
+      if (!active) return;
+      if (draft) {
+        setStep(draft.step);
+        setProposalId(draft.proposalId);
+        setProposalVersion(draft.proposalVersion);
+        setSuggestions(draft.suggestions);
+        setCached(draft.cached);
+        setNotesRevision(draft.notesRevision);
+        setNotesText(draft.notesText);
+        setFile(draft.file);
+        setValues(draft.values);
+      }
+      setReady(true);
+    });
+    return () => { active = false; };
+  }, [userId]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const draft = {
+      userId,
+      step,
+      proposalId,
+      proposalVersion,
+      suggestions,
+      cached,
+      notesRevision,
+      notesText,
+      file,
+      values,
+      updatedAt: Date.now(),
+    };
+    const timer = window.setTimeout(() => {
+      void saveWizard(draft);
+    }, 100);
+    const flush = () => {
+      void saveWizard(draft);
+      void saveWizardFile(userId, file);
+    };
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pagehide", flush);
+    };
+  }, [ready, userId, step, proposalId, proposalVersion, suggestions, cached, notesRevision, notesText, file, values]);
+
+  async function skipNotes() {
+    if (advancePending) return;
+    setAdvancePending(true);
+    setAdvanceFailure(undefined);
+    try {
+      const result = await saveIntake({ id: null, version: 0, values });
+      if (result.status === "invalid") {
+        setAdvanceFailure("Some proposal details are invalid. Correct them before continuing.");
+        return;
+      }
+      if (result.status === "error") {
+        setAdvanceFailure(result.message);
+        return;
+      }
+      setProposalId(result.id);
+      setProposalVersion(result.version);
+      setValues(result.values);
+      setStep("details");
+    } catch {
+      setAdvanceFailure("Could not save the draft. Your notes are still here; try again.");
+    } finally {
+      setAdvancePending(false);
+    }
+  }
+
+  function updateNotes(text: string, selectedFile: File | null) {
+    if (selectedFile !== file) void saveWizardFile(userId, selectedFile);
+    void saveWizard({
+      userId,
+      step,
+      proposalId,
+      proposalVersion,
+      suggestions,
+      cached,
+      notesRevision: notesRevision + 1,
+      notesText: text,
+      file: selectedFile,
+      values,
+      updatedAt: Date.now(),
+    });
+    setNotesText(text);
+    setFile(selectedFile);
+    setNotesRevision((revision) => revision + 1);
+  }
 
   return (
     <main className="mx-auto w-full max-w-[720px] px-4 pb-12 pt-8 sm:pt-10">
@@ -36,44 +139,74 @@ export function NewProposal({ values, isAdmin }: { values: IntakeInput; isAdmin:
         )}
       </div>
       <StepIndicator step={step} />
-      <section hidden={step !== "notes"} aria-label="Meeting notes" className="mt-10">
-        <NotesStep
-          revision={notesRevision}
-          cached={cached}
-          failed={prefillFailed}
-          onNotesChanged={() => setNotesRevision((revision) => revision + 1)}
-          onSkip={() => setStep(moveWizard(step, "next"))}
-          onNext={(id, found, revision) => {
-            setCached({ revision, id, suggestions: found });
-            setProposalId(id);
-            setSuggestions(found);
-            setPrefillFailed(false);
-            setStep(moveWizard(step, "next"));
-          }}
-          onFailure={() => setPrefillFailed(true)}
-        />
-      </section>
-      <section hidden={step !== "details"} aria-label="Proposal details" className="mt-10">
-        <IntakeForm
-          wizardFormId={formId}
-          onWorkStateChange={setWorkState}
-          id={proposalId}
-          version={proposalId ? 1 : 0}
-          status="draft"
-          values={values}
-          isAdmin={isAdmin}
-          {...(suggestions !== undefined ? { suggestions } : {})}
-          onPrevious={() => setStep(moveWizard(step, "previous"))}
-          onDraftSaved={(id) => setProposalId(id)}
-          onCreated={() => {
-            setProposalId(null);
-            setSuggestions(undefined);
-            setPrefillFailed(false);
-            setNotesRevision((revision) => revision + 1);
-            setStep("notes");
-          }}
-        />
-      </section>
+      {!ready ? (
+        <p role="status" className="mt-10 text-sm text-muted-foreground">Restoring your draft…</p>
+      ) : (
+        <>
+          <section hidden={step !== "notes"} aria-label="Meeting notes" className="mt-10">
+            <NotesStep
+              revision={notesRevision}
+              cached={cached}
+              initialText={notesText}
+              initialFile={file}
+              skipPending={advancePending}
+              skipFailure={advanceFailure}
+              failed={prefillFailed}
+              onNotesChanged={updateNotes}
+              onSkip={() => void skipNotes()}
+              onNext={(id, version, found, revision) => {
+                const filled = prefill(values, found);
+                setCached({ revision, id, version, suggestions: found });
+                setProposalId(id);
+                setProposalVersion(version);
+                setSuggestions(found);
+                setValues(filled);
+                setAdvanceFailure(undefined);
+                setPrefillFailed(false);
+                setStep(moveWizard(step, "next"));
+              }}
+              onFailure={() => setPrefillFailed(true)}
+            />
+          </section>
+          <section hidden={step !== "details"} aria-label="Proposal details" className="mt-10">
+            <IntakeForm
+              key={proposalId ?? "new-proposal"}
+              wizardFormId={formId}
+              onWorkStateChange={setWorkState}
+              id={proposalId}
+              version={proposalVersion}
+              status="draft"
+              values={values}
+              isAdmin={isAdmin}
+              {...(suggestions !== undefined ? { suggestions } : {})}
+              onValuesChange={setValues}
+              onPrevious={() => setStep(moveWizard(step, "previous"))}
+              onDraftStateChange={(id, version) => {
+                setProposalId(id);
+                setProposalVersion(version);
+              }}
+              onWizardComplete={() => {
+                setReady(false);
+                void clearWizard(userId);
+              }}
+              onCreated={() => {
+                setReady(false);
+                void clearWizard(userId);
+                setProposalId(null);
+                setProposalVersion(0);
+                setSuggestions(undefined);
+                setPrefillFailed(false);
+                setNotesText("");
+                setFile(null);
+                setNotesRevision(0);
+                setValues(defaults);
+                setCached(undefined);
+                setStep("notes");
+              }}
+            />
+          </section>
+        </>
+      )}
     </main>
   );
 }
@@ -107,6 +240,10 @@ function StepIndicator({ step }: { step: WizardStep }) {
 function NotesStep({
   revision,
   cached,
+  initialText,
+  initialFile,
+  skipPending,
+  skipFailure,
   failed,
   onNotesChanged,
   onSkip,
@@ -114,19 +251,23 @@ function NotesStep({
   onFailure,
 }: {
   revision: number;
-  cached?: { revision: number; id: string; suggestions: Suggestions };
+  cached?: { revision: number; id: string; version: number; suggestions: Suggestions };
+  initialText: string;
+  initialFile: File | null;
+  skipPending: boolean;
+  skipFailure?: string;
   failed: boolean;
-  onNotesChanged: () => void;
+  onNotesChanged: (text: string, file: File | null) => void;
   onSkip: () => void;
-  onNext: (id: string, suggestions: Suggestions, revision: number) => void;
+  onNext: (id: string, version: number, suggestions: Suggestions, revision: number) => void;
   onFailure: () => void;
 }) {
   const fileId = useId();
   const textId = useId();
   const fileInput = useRef<HTMLInputElement>(null);
   const nextButton = useRef<HTMLButtonElement>(null);
-  const [text, setText] = useState("");
-  const [file, setFile] = useState<File | null>(null);
+  const [text, setText] = useState(initialText);
+  const [file, setFile] = useState<File | null>(initialFile);
   const [failure, setFailure] = useState<string>();
   const [pending, startTransition] = useTransition();
   const [dragging, setDragging] = useState(false);
@@ -136,7 +277,7 @@ function NotesStep({
   function setNotesText(value: string) {
     setText(value);
     setFailure(undefined);
-    onNotesChanged();
+    onNotesChanged(value, file);
   }
 
   function chooseFile(selected: File | null) {
@@ -146,29 +287,30 @@ function NotesStep({
     if (issue) {
       setFile(null);
       if (fileInput.current) fileInput.current.value = "";
+      onNotesChanged(text, null);
       setFailure(issue);
       return;
     }
     setFile(selected);
-    onNotesChanged();
+    onNotesChanged(text, selected);
   }
 
   function clearFile() {
     setFile(null);
     if (fileInput.current) fileInput.current.value = "";
     setFailure(undefined);
-    onNotesChanged();
+    onNotesChanged(text, null);
   }
 
   function proceed() {
-    if (pending) return;
+    if (pending || skipPending) return;
     setFailure(undefined);
     if (!hasNotes) {
       onSkip();
       return;
     }
     if (cached?.revision === revision) {
-      onNext(cached.id, cached.suggestions, revision);
+      onNext(cached.id, cached.version, cached.suggestions, revision);
       return;
     }
     const form = new FormData();
@@ -188,7 +330,7 @@ function NotesStep({
         setFailure(result.message);
         return;
       }
-      onNext(result.id, result.suggestions, revision);
+      onNext(result.id, result.version, result.suggestions, revision);
     });
   }
 
@@ -264,9 +406,10 @@ function NotesStep({
       </div>
 
       {failure && <Alert variant="destructive" role="alert">{failure}</Alert>}
+      {skipFailure && <Alert variant="destructive" role="alert">{skipFailure}</Alert>}
       {failed && !failure && <p className="text-sm text-muted-foreground">You can continue without notes.</p>}
-      <Button ref={nextButton} type="button" className="w-full" disabled={pending} onClick={proceed}>
-        {pending ? "Reading your notes…" : notesButtonLabel(text, file)}
+      <Button ref={nextButton} type="button" className="w-full" disabled={pending || skipPending} onClick={proceed}>
+        {skipPending ? "Saving draft…" : pending ? "Reading your notes…" : notesButtonLabel(text, file)}
       </Button>
       <AiWorkingDialog
         open={pending}

@@ -77,8 +77,10 @@ type Props = {
   suggestions?: Suggestions | null;
   /** Called after the first save creates the proposal. */
   onCreated?: () => void;
-  /** Called when Generate creates the draft it will generate from. */
-  onDraftSaved?: (id: string, version: number, values: IntakeInput) => void;
+  /** Called after a wizard draft is saved or created. */
+  onDraftStateChange?: (id: string, version: number, values: IntakeInput) => void;
+  onValuesChange?: (values: IntakeInput) => void;
+  onWizardComplete?: () => void;
   /** Return to meeting notes while keeping the intake fields mounted. */
   onPrevious?: () => void;
   /** Wizard header action state. */
@@ -157,7 +159,9 @@ export function IntakeForm(props: Props) {
   const missing = missingForGeneration(values);
 
   function change(key: IntakeKey, value: string) {
-    setValues((previous) => ({ ...previous, [key]: value }));
+    const next = { ...values, [key]: value };
+    setValues(next);
+    props.onValuesChange?.(next);
     setErrors((previous) => ({ ...previous, [key]: undefined }));
   }
 
@@ -216,6 +220,11 @@ export function IntakeForm(props: Props) {
       setSaved({ version: result.version, values: result.values });
       // Keep anything typed while the save was running.
       setValues((latest) => (same(latest, submitted) ? result.values : latest));
+      props.onDraftStateChange?.(result.id, result.version, result.values);
+      if (wizard) {
+        props.onWizardComplete?.();
+        router.push(`/proposals/${result.id}`);
+      }
     });
   }
 
@@ -224,7 +233,7 @@ export function IntakeForm(props: Props) {
     setGenerateFailure(undefined);
     setFailure(undefined);
     refusedField.current = null;
-    const saveFirst = wizard && (id === null || dirty);
+    const saveFirst = wizard;
     // Checked before the loader opens, so the field can take focus.
     if (saveFirst) {
       const checked = validateIntake(values);
@@ -261,9 +270,7 @@ export function IntakeForm(props: Props) {
         proposalVersion = savedDraft.version;
         setSaved({ version: savedDraft.version, values: savedDraft.values });
         setValues(savedDraft.values);
-        if (id === null) {
-          props.onDraftSaved?.(savedDraft.id, savedDraft.version, savedDraft.values);
-        }
+        props.onDraftStateChange?.(savedDraft.id, savedDraft.version, savedDraft.values);
       }
 
       if (!proposalId) return;
@@ -280,8 +287,12 @@ export function IntakeForm(props: Props) {
       // The fields did not change, only the version.
       const { version } = result;
       setSaved((previous) => ({ ...previous, version }));
+      props.onDraftStateChange?.(proposalId, version, values);
       toast.success("Proposal generated.");
-      if (wizard) router.push(`/proposals/${proposalId}`);
+      if (wizard) {
+        props.onWizardComplete?.();
+        router.push(`/proposals/${proposalId}`);
+      }
     });
   }
 

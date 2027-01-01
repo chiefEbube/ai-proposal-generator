@@ -22,6 +22,7 @@ async function NewProposalContent() {
   const user = await requireUser();
   return (
     <NewProposal
+      userId={user.id}
       values={toInput({ salesperson_name: user.fullName })}
       isAdmin={user.role === "admin"}
     />

@@ -42,7 +42,7 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   mocks.upload.mockResolvedValue({ error: null });
   mocks.remove.mockResolvedValue({ error: null });
-  mocks.rpc.mockResolvedValue({ data: { id: ID }, error: null });
+  mocks.rpc.mockResolvedValue({ data: { id: ID, version: 1 }, error: null });
   mocks.extract.mockResolvedValue({
     ok: true,
     requestId: "req_1",
@@ -55,6 +55,7 @@ describe("createFromNotes", () => {
     await expect(createFromNotes(form({ text: notes }))).resolves.toEqual({
       status: "created",
       id: ID,
+      version: 1,
       suggestions: { company_name: { value: "Acme", passage: "Ada at Acme" } },
     });
     expect(saved()).toMatchObject({

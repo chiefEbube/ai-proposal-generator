@@ -16,7 +16,7 @@ import { extractIntake } from "@/lib/proposal/generate";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export type NotesResult =
-  | { status: "created"; id: string; suggestions: Suggestions }
+  | { status: "created"; id: string; version: number; suggestions: Suggestions }
   | { status: "error"; message: string };
 
 const BUCKET = "proposal-files";
@@ -97,7 +97,7 @@ export async function createFromNotes(form: FormData): Promise<NotesResult> {
     }
 
     revalidatePath("/", "layout");
-    return { status: "created", id: data.id, suggestions };
+    return { status: "created", id: data.id, version: data.version, suggestions };
   } catch (thrown) {
     console.error("Saving notes failed", thrown instanceof Error ? thrown.message : "");
     // A save that threw may still have been applied, so its file is kept.
