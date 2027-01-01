@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   useId,
@@ -9,12 +10,16 @@ import {
   useTransition,
   type FormEvent,
 } from "react";
+import { toast } from "sonner";
 import { createFromNotes } from "@/app/(app)/proposals/notes-actions";
 import { IntakeForm } from "@/components/proposal/intake-form";
-import { Button, ButtonLink } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { TextareaField } from "@/components/ui/input";
-import { PageHeader } from "@/components/ui/page-header";
+import { TextareaField } from "@/components/form-fields";
+import { PageHeader } from "@/components/page-header";
+import { Alert } from "@/components/ui/alert";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import type { IntakeInput } from "@/lib/intake";
 import { FILE_TYPES, MAX_FILE_BYTES } from "@/lib/notes/limits";
 
@@ -90,6 +95,7 @@ function NotesStep({ onSkip }: { onSkip: () => void }) {
         return;
       }
       if (result.status === "error") return setFailure(result.message);
+      toast.success("Proposal created from your notes.");
       setText("");
       clearFile();
       router.push(`/proposals/${result.id}`);
@@ -99,13 +105,14 @@ function NotesStep({ onSkip }: { onSkip: () => void }) {
   return (
     <>
       <PageHeader title="New proposal" />
-      <Card className="p-4">
+      <Card>
+        <CardContent>
         <form onSubmit={submit} className="flex flex-col gap-4">
           <div>
             <h2 className="text-base font-semibold">
               Step 1: Meeting notes (optional)
             </h2>
-            <p className="text-muted">
+            <p className="text-muted-foreground">
               Notes are used to suggest values for the form, which you check
               before saving, and as background for the proposal.
             </p>
@@ -119,20 +126,18 @@ function NotesStep({ onSkip }: { onSkip: () => void }) {
             onChange={(e) => setText(e.target.value)}
           />
           <div className="flex flex-col items-start gap-1">
-            <label htmlFor={fileId} className="font-medium">
-              Or upload a file
-            </label>
-            <input
+            <Label htmlFor={fileId}>Or upload a file</Label>
+            <Input
               ref={fileInput}
               id={fileId}
               type="file"
               accept={FILE_TYPES.join(",")}
               disabled={pending}
               aria-describedby={`${fileId}-hint`}
-              className="max-w-full"
+              className="py-2"
               onChange={(e) => setFile(e.target.files?.[0] ?? null)}
             />
-            <p id={`${fileId}-hint`} className="text-muted">
+            <p id={`${fileId}-hint`} className="text-muted-foreground">
               {FILE_TYPES.join(", ")}, up to 4 MB.
             </p>
             {file && !pending && (
@@ -141,33 +146,30 @@ function NotesStep({ onSkip }: { onSkip: () => void }) {
               </Button>
             )}
           </div>
-          {failure && (
-            <p role="alert" className="rounded-control bg-danger-soft p-3 text-danger">
-              {failure}
-            </p>
-          )}
+          {failure && <Alert variant="destructive">{failure}</Alert>}
           <div className="flex flex-wrap items-center gap-3">
             <Button type="submit" disabled={pending}>
               {pending ? "Reading your notes…" : "Use these notes"}
             </Button>
             <Button
               type="button"
-              variant="secondary"
+              variant="outline"
               disabled={pending}
               onClick={onSkip}
             >
               Skip
             </Button>
           </div>
-          <p role="status" className="text-muted">
+          <p role="status" className="text-muted-foreground">
             {pending ? "This can take a minute." : ""}
           </p>
         </form>
+        </CardContent>
       </Card>
       <div>
-        <ButtonLink href="/proposals" variant="ghost">
+        <Link href="/proposals" className={buttonVariants({ variant: "ghost" })}>
           Back to proposals
-        </ButtonLink>
+        </Link>
       </div>
     </>
   );

@@ -1,8 +1,9 @@
 "use client";
 
 import { useActionState } from "react";
+import { InputField } from "@/components/form-fields";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Field } from "@/components/ui/input";
 import { signIn } from "./actions";
 import type { LoginState } from "./schema";
 
@@ -16,14 +17,9 @@ export function LoginForm() {
     // noValidate: the server's messages appear beside the fields instead.
     <form action={action} noValidate className="flex flex-col gap-4">
       {state.formError && (
-        <p
-          role="alert"
-          className="rounded-control bg-danger-soft p-3 text-danger"
-        >
-          {state.formError}
-        </p>
+        <Alert variant="destructive">{state.formError}</Alert>
       )}
-      <Field
+      <InputField
         label="Email"
         name="email"
         type="email"
@@ -31,7 +27,7 @@ export function LoginForm() {
         defaultValue={state.email}
         error={state.fieldErrors?.email}
       />
-      <Field
+      <InputField
         label="Password"
         name="password"
         type="password"

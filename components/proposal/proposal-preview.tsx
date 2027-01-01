@@ -1,5 +1,6 @@
 import { SectionEditor } from "@/components/proposal/section-editor";
-import { Card } from "@/components/ui/card";
+import { Alert } from "@/components/ui/alert";
+import { Card, CardContent } from "@/components/ui/card";
 import { contentSchema, gapsSchema } from "@/lib/proposal/content";
 import { unquotedAmounts } from "@/lib/proposal/money";
 import { allGaps, renderProposal, type Block } from "@/lib/proposal/template";
@@ -28,9 +29,9 @@ export function ProposalPreview({ proposal }: { proposal: Proposal }) {
   const gaps = gapsSchema.safeParse(proposal.gaps);
   if (!content.success || !gaps.success) {
     return (
-      <Card role="alert" className="p-4 text-danger">
+      <Alert variant="destructive">
         The generated proposal could not be read. Generate it again.
-      </Card>
+      </Alert>
     );
   }
 
@@ -44,13 +45,14 @@ export function ProposalPreview({ proposal }: { proposal: Proposal }) {
   return (
     <>
       {unquoted.length > 0 && (
-        <Card role="alert" className="bg-danger-soft p-4 text-danger">
+        <Alert variant="destructive">
           Check these amounts. They are in the generated text but not in the
           estimated pricing: {unquoted.join(", ")}
-        </Card>
+        </Alert>
       )}
       {missing.length > 0 && (
-        <Card className="flex flex-col gap-2 p-4">
+        <Card>
+          <CardContent className="flex flex-col gap-2">
           <h2 className="font-medium">Gaps to fill</h2>
           <ul className="list-disc pl-5">
             {missing.map((gap, index) => (
@@ -60,10 +62,12 @@ export function ProposalPreview({ proposal }: { proposal: Proposal }) {
               </li>
             ))}
           </ul>
+          </CardContent>
         </Card>
       )}
       <SectionEditor content={content.data} />
-      <Card className="flex min-w-0 flex-col gap-4 p-4 wrap-anywhere">
+      <Card className="min-w-0 wrap-anywhere">
+        <CardContent className="flex flex-col gap-4">
         <h2 className="text-base font-semibold">{document.title}</h2>
         <div>
           <p>{document.preparedBy}</p>
@@ -77,6 +81,7 @@ export function ProposalPreview({ proposal }: { proposal: Proposal }) {
             ))}
           </section>
         ))}
+        </CardContent>
       </Card>
     </>
   );

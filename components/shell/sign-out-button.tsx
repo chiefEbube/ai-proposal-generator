@@ -8,11 +8,11 @@ export function SignOutButton() {
   const [state, action, pending] = useActionState<SignOutState>(signOut, {});
   return (
     <form action={action} className="flex flex-col gap-2">
-      <Button type="submit" variant="secondary" disabled={pending}>
+      <Button type="submit" variant="outline" disabled={pending}>
         {pending ? "Signing out…" : "Sign out"}
       </Button>
       {state.error && (
-        <p role="alert" className="text-danger">
+        <p role="alert" className="text-destructive">
           {state.error}
         </p>
       )}

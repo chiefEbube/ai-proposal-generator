@@ -2,6 +2,7 @@
 
 // Submitting, reviewing and delivering: what the status allows this user to do.
 import { useId, useLayoutEffect, useState, useTransition } from "react";
+import { toast } from "sonner";
 import {
   approveProposal,
   requestChanges,
@@ -11,9 +12,11 @@ import {
   type ReviewResult,
 } from "@/app/(app)/proposals/review-actions";
 import { useProposalEditing } from "@/components/proposal/proposal-editing";
+import { TextareaField } from "@/components/form-fields";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { TextareaField } from "@/components/ui/input";
+import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import type { ProposalStatus } from "@/lib/proposal-status";
 
 export type ReviewPanelProps = {
@@ -36,11 +39,12 @@ export function ReviewPanel(props: ReviewPanelProps) {
   const uid = useId();
   const [accepted, setAccepted] = useState(false);
   const [comment, setComment] = useState("");
-  const [result, setResult] = useState<ReviewResult>();
+  // Only failures stay on the page; successes are toasts.
+  const [failure, setFailure] = useState<string>();
   const [pending, startTransition] = useTransition();
 
   // Next keeps this page's state when you leave; old messages should not return.
-  useLayoutEffect(() => () => setResult(undefined), []);
+  useLayoutEffect(() => () => setFailure(undefined), []);
   // A tick is for the text it was given for.
   const [tickedVersion, setTickedVersion] = useState(editing.version);
   if (tickedVersion !== editing.version) {
@@ -58,18 +62,17 @@ export function ReviewPanel(props: ReviewPanelProps) {
 
   function run(action: () => Promise<ReviewResult>) {
     if (busy) return;
-    setResult(undefined);
+    setFailure(undefined);
     startTransition(async () => {
       try {
         const outcome = await action();
-        setResult(outcome);
-        if (outcome.status === "ok") setComment("");
+        if (outcome.status === "error") return setFailure(outcome.message);
+        toast.success(outcome.message);
+        setComment("");
       } catch {
-        setResult({
-          status: "error",
-          message:
-            "Could not reach the server, so this is not confirmed. Reload the page to check.",
-        });
+        setFailure(
+          "Could not reach the server, so this is not confirmed. Reload the page to check.",
+        );
       }
     });
   }
@@ -80,7 +83,7 @@ export function ReviewPanel(props: ReviewPanelProps) {
         <h3 className="font-semibold">Changes requested</h3>
         <p className="whitespace-pre-line wrap-anywhere">{props.comment}</p>
         {status === "changes_requested" && (
-          <p className="text-muted">
+          <p className="text-muted-foreground">
             Make the changes and save them, then submit again.
           </p>
         )}
@@ -107,12 +110,11 @@ export function ReviewPanel(props: ReviewPanelProps) {
           It cannot be changed afterwards.
         </p>
         {props.unconfirmed && (
-          <label className="flex items-start gap-2 rounded-control bg-danger-soft p-3 text-danger">
-            <input
-              type="checkbox"
-              className="mt-1"
+          <label className="flex items-start gap-2 rounded-lg bg-destructive-soft p-3 text-destructive">
+            <Checkbox
+              className="mt-0.5 bg-card"
               checked={accepted}
-              onChange={(e) => setAccepted(e.target.checked)}
+              onCheckedChange={setAccepted}
             />
             The proposal still says [To be confirmed], and the client will see
             it. Send it like that.
@@ -139,7 +141,7 @@ export function ReviewPanel(props: ReviewPanelProps) {
         />
         <Button
           type="button"
-          variant="secondary"
+          variant="outline"
           className="self-start"
           disabled={blocked || !comment.trim()}
           onClick={() => run(() => requestChanges({ ...request, comment }))}
@@ -159,7 +161,7 @@ export function ReviewPanel(props: ReviewPanelProps) {
               : "Approved, but the email was not sent."}
         </p>
         {props.lastError && (
-          <p className="text-danger wrap-anywhere">{props.lastError}</p>
+          <p className="text-destructive wrap-anywhere">{props.lastError}</p>
         )}
         {isAdmin && (
           <Button
@@ -184,7 +186,7 @@ export function ReviewPanel(props: ReviewPanelProps) {
             ? "The email may or may not have gone out. An admin should check the sending mailbox before anything else is done."
             : "The email is being sent. Reload in a few minutes if this does not change."}
         </p>
-        <p className="text-muted wrap-anywhere">Message-ID: {props.messageId}</p>
+        <p className="text-muted-foreground wrap-anywhere">Message-ID: {props.messageId}</p>
         {isAdmin && props.canResolve && (
           <div className="flex flex-wrap gap-2">
             <Button
@@ -196,7 +198,7 @@ export function ReviewPanel(props: ReviewPanelProps) {
             </Button>
             <Button
               type="button"
-              variant="secondary"
+              variant="outline"
               disabled={busy}
               onClick={() => run(() => resolveDelivery({ ...request, delivered: false }))}
             >
@@ -217,27 +219,20 @@ export function ReviewPanel(props: ReviewPanelProps) {
     );
   }
 
-  if (!body && !commentCard && !result) return null;
+  if (!body && !commentCard && !failure) return null;
   return (
-    <Card className="flex min-w-0 flex-col gap-3 p-4">
-      <h2 className="text-base font-semibold">Approval and delivery</h2>
-      {commentCard}
-      {body}
-      {unsaved && (status === "draft" || status === "pending_approval") && (
-        <p className="text-muted">Save or discard your edits first.</p>
-      )}
-      {result && (
-        <p
-          role={result.status === "error" ? "alert" : "status"}
-          className={
-            result.status === "error"
-              ? "rounded-control bg-danger-soft p-3 text-danger"
-              : "font-medium"
-          }
-        >
-          {result.message}
-        </p>
-      )}
+    <Card className="min-w-0">
+      <CardContent className="flex flex-col gap-3">
+        <h2 className="text-base font-semibold">Approval and delivery</h2>
+        {commentCard}
+        {body}
+        {unsaved && (status === "draft" || status === "pending_approval") && (
+          <p className="text-muted-foreground">
+            Save or discard your edits first.
+          </p>
+        )}
+        {failure && <Alert variant="destructive">{failure}</Alert>}
+      </CardContent>
     </Card>
   );
 }

@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import Form from "next/form";
+import Link from "next/link";
 import { Suspense } from "react";
 import { LogList } from "@/components/log-list";
-import { Button, ButtonLink, buttonClass } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Field, SelectField } from "@/components/ui/input";
-import { PageHeader } from "@/components/ui/page-header";
-import { ListSkeleton, StateCard } from "@/components/ui/state";
+import { InputField, SelectField } from "@/components/form-fields";
+import { PageHeader } from "@/components/page-header";
+import { LogSkeleton } from "@/components/skeletons";
+import { StateCard } from "@/components/state-card";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { requireUser } from "@/lib/auth";
 import { logEvents } from "@/lib/log/entries";
 import { filterQuery, parseLogFilters, type LogFilters } from "@/lib/log/filters";
@@ -20,7 +22,7 @@ export default function LogPage({ searchParams }: PageProps<"/log">) {
   return (
     <>
       <PageHeader title="Log" />
-      <Suspense fallback={<ListSkeleton />}>
+      <Suspense fallback={<LogSkeleton />}>
         <Results searchParams={searchParams} />
       </Suspense>
     </>
@@ -29,7 +31,8 @@ export default function LogPage({ searchParams }: PageProps<"/log">) {
 
 function Filters({ filters }: { filters: LogFilters }) {
   return (
-    <Card className="p-4">
+    <Card>
+      <CardContent>
       {/* Remount when the URL changes, so the boxes match the results. */}
       <Form
         key={filterQuery(filters)}
@@ -37,7 +40,7 @@ function Filters({ filters }: { filters: LogFilters }) {
         role="search"
         className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
       >
-        <Field
+        <InputField
           label="Client or company"
           name="q"
           type="search"
@@ -73,23 +76,24 @@ function Filters({ filters }: { filters: LogFilters }) {
           <option value="success">Success</option>
           <option value="failure">Failure</option>
         </SelectField>
-        <Field label="From (UTC)" name="from" type="date" defaultValue={filters.from} />
-        <Field label="To (UTC)" name="to" type="date" defaultValue={filters.to} />
+        <InputField label="From (UTC)" name="from" type="date" defaultValue={filters.from} />
+        <InputField label="To (UTC)" name="to" type="date" defaultValue={filters.to} />
         <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-3">
           <Button type="submit">Apply filters</Button>
-          <ButtonLink href="/log" variant="ghost">
+          <Link href="/log" className={buttonVariants({ variant: "ghost" })}>
             Clear
-          </ButtonLink>
+          </Link>
           {/* A plain link: a download must not be prefetched. */}
           <a
             href={`/log/export?${filterQuery(filters)}`}
             download
-            className={buttonClass("secondary", "sm:ml-auto")}
+            className={buttonVariants({ variant: "outline", className: "sm:ml-auto" })}
           >
             Export CSV
           </a>
         </div>
       </Form>
+      </CardContent>
     </Card>
   );
 }
@@ -105,9 +109,9 @@ async function Results({
         alert
         title="Check the filters"
         action={
-          <ButtonLink href="/log" variant="secondary">
+          <Link href="/log" className={buttonVariants({ variant: "outline" })}>
             Clear filters
-          </ButtonLink>
+          </Link>
         }
       >
         {parsed.message}
@@ -133,16 +137,22 @@ async function Results({
       {(filters.before || older) && (
         <div className="flex justify-between gap-2">
           {filters.before ? (
-            <ButtonLink href={`/log?${filterQuery(firstPage)}`} variant="secondary">
+            <Link
+              href={`/log?${filterQuery(firstPage)}`}
+              className={buttonVariants({ variant: "outline" })}
+            >
               Newest
-            </ButtonLink>
+            </Link>
           ) : (
             <span />
           )}
           {older && (
-            <ButtonLink href={`/log?${filterQuery(filters, older)}`} variant="secondary">
+            <Link
+              href={`/log?${filterQuery(filters, older)}`}
+              className={buttonVariants({ variant: "outline" })}
+            >
               Older
-            </ButtonLink>
+            </Link>
           )}
         </div>
       )}

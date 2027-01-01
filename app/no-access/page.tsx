@@ -1,5 +1,5 @@
 import { SignOutButton } from "@/components/shell/sign-out-button";
-import { StateCard } from "@/components/ui/state";
+import { StateCard } from "@/components/state-card";
 
 export default function NoAccessPage() {
   return (

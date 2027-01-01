@@ -9,6 +9,7 @@ A small web app where a salesperson turns call notes into a proposal, an admin a
 | Layer | Choice | Why |
 |---|---|---|
 | App | Next.js (App Router, TypeScript) | UI and backend in one project |
+| UI | shadcn/ui (Base UI), Tailwind, Sonner, next-themes | Shared components, loading skeletons, toasts, light and dark theme |
 | Database, auth, files | Supabase (Postgres, Auth, Storage) | One service for data, roles and PDFs |
 | AI | Anthropic TypeScript SDK, `claude-sonnet-5-6` | Set through `ANTHROPIC_MODEL` |
 | PDF | `@react-pdf/renderer` | No headless browser needed |
@@ -70,7 +71,9 @@ create type proposal_status as enum
 create table profiles (
   id        uuid primary key references auth.users(id),
   full_name text not null,
-  role      user_role not null default 'salesperson'
+  role      user_role not null default 'salesperson',
+  -- the only column a user can update directly
+  theme     text not null default 'light' check (theme in ('light', 'dark'))
 );
 
 create table proposals (

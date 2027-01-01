@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { LogList } from "@/components/log-list";
-import { Badge } from "@/components/ui/badge";
-import { ButtonLink, buttonClass } from "@/components/ui/button";
-import { PageHeader } from "@/components/ui/page-header";
-import { ListSkeleton, StateCard } from "@/components/ui/state";
+import { PageHeader } from "@/components/page-header";
+import { HistorySkeleton } from "@/components/skeletons";
+import { StateCard } from "@/components/state-card";
+import { StatusBadge } from "@/components/status-badge";
+import { buttonVariants } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth";
 import { LOG_MAX_ROWS, readWholeLog } from "@/lib/log/query";
 import { proposalStatuses } from "@/lib/proposal-status";
@@ -18,7 +20,7 @@ export const instant = false;
 
 export default function HistoryPage({ params }: PageProps<"/log/[id]">) {
   return (
-    <Suspense fallback={<ListSkeleton />}>
+    <Suspense fallback={<HistorySkeleton />}>
       <History params={params} />
     </Suspense>
   );
@@ -39,15 +41,18 @@ async function History({ params }: { params: Promise<{ id: string }> }) {
         title={`History: ${proposal.company_name || "No company yet"}`}
         action={
           <div className="flex flex-wrap items-center gap-3">
-            <Badge tone={status.tone}>{status.label}</Badge>
-            <ButtonLink href={`/proposals/${proposal.id}`} variant="secondary">
+            <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
+            <Link
+              href={`/proposals/${proposal.id}`}
+              className={buttonVariants({ variant: "outline" })}
+            >
               Open proposal
-            </ButtonLink>
+            </Link>
             {entries && (
               <a
                 href={`/log/export?proposal=${proposal.id}`}
                 download
-                className={buttonClass("secondary")}
+                className={buttonVariants({ variant: "outline" })}
               >
                 Export CSV
               </a>
@@ -55,7 +60,7 @@ async function History({ params }: { params: Promise<{ id: string }> }) {
           </div>
         }
       />
-      <p className="text-muted wrap-anywhere">
+      <p className="text-muted-foreground wrap-anywhere">
         Client: {proposal.client_name || "No client name yet"}. Oldest first.
       </p>
       {entries ? (

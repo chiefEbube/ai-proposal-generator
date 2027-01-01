@@ -1,14 +1,16 @@
 "use client";
 
 import { startTransition, useId, useLayoutEffect, useState } from "react";
+import { toast } from "sonner";
 import {
   regenerateProposalSection,
   saveSection,
 } from "@/app/(app)/proposals/actions";
 import { useProposalEditing } from "@/components/proposal/proposal-editing";
+import { InputField, TextareaField } from "@/components/form-fields";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Field, TextareaField } from "@/components/ui/input";
+import { Card, CardContent } from "@/components/ui/card";
 import type { ProposalContent } from "@/lib/proposal/content";
 import {
   sameDraft,
@@ -24,7 +26,6 @@ import {
 type Message = {
   section: SectionKey;
   failure?: string;
-  notice?: string;
   errors?: DraftErrors;
 };
 
@@ -111,10 +112,8 @@ export function SectionEditor({ content }: { content: ProposalContent }) {
         }
         editing.advance(result.version);
         discard(section);
-        setMessage({
-          section,
-          notice: result.status === "saved" ? "Saved." : "No changes to save.",
-        });
+        if (result.status === "saved") toast.success("Saved.");
+        else toast.info("No changes to save.");
       });
     });
   }
@@ -148,7 +147,7 @@ export function SectionEditor({ content }: { content: ProposalContent }) {
         }
         editing.advance(result.version);
         setInstructions((all) => ({ ...all, [section]: "" }));
-        setMessage({ section, notice: "Regenerated." });
+        toast.success("Regenerated.");
       });
     });
   }
@@ -173,7 +172,8 @@ export function SectionEditor({ content }: { content: ProposalContent }) {
               : undefined;
 
         return (
-          <Card key={section} className="flex min-w-0 flex-col gap-3 p-4">
+          <Card key={section} className="min-w-0">
+            <CardContent className="flex flex-col gap-3">
             <h3 className="font-semibold">{label}</h3>
             {fields.map((field) => (
               <TextareaField
@@ -188,7 +188,7 @@ export function SectionEditor({ content }: { content: ProposalContent }) {
               />
             ))}
             {outdated && (
-              <p role="alert" className="text-danger">
+              <p role="alert" className="text-destructive">
                 This section changed after you started editing. Copy anything you
                 need, then discard your edit.
               </p>
@@ -212,7 +212,7 @@ export function SectionEditor({ content }: { content: ProposalContent }) {
                 </Button>
               )}
             </div>
-            <Field
+            <InputField
               id={`${uid}-${section}-instruction`}
               name={`${section}-instruction`}
               label="Instruction for regenerating (optional)"
@@ -228,24 +228,21 @@ export function SectionEditor({ content }: { content: ProposalContent }) {
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
-                variant="secondary"
+                variant="outline"
                 onClick={() => regenerate(section)}
                 disabled={busy || blocked !== undefined}
                 aria-label={`Regenerate ${label}`}
               >
                 {action === "regenerate" ? "Regenerating…" : "Regenerate"}
               </Button>
-              <p role="status" className="text-muted">
+              <p role="status" className="text-muted-foreground">
                 {action === "regenerate"
                   ? "Rewriting this section. This can take a minute."
-                  : (own?.notice ?? blocked)}
+                  : blocked}
               </p>
             </div>
-            {own?.failure && (
-              <p role="alert" className="rounded-control bg-danger-soft p-3 text-danger">
-                {own.failure}
-              </p>
-            )}
+            {own?.failure && <Alert variant="destructive">{own.failure}</Alert>}
+            </CardContent>
           </Card>
         );
       })}

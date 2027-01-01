@@ -1,4 +1,4 @@
-import type { BadgeTone } from "@/components/ui/badge";
+import type { BadgeTone } from "@/components/status-badge";
 
 export const proposalStatuses = {
   draft: { label: "Draft", tone: "neutral" },

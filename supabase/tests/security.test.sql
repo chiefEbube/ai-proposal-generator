@@ -293,6 +293,24 @@ select test.ok(
   and (select count(*) = 3 from public.profiles),
   'admin sees everything');
 
+-- The theme is the one thing a user writes directly: their own, and no other field.
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub": "00000000-0000-0000-0000-00000000000b"}', false);
+update public.profiles set theme = 'dark';
+select test.ok(
+  (select theme = 'dark' from public.profiles where id = auth.uid()),
+  'user changes their own theme');
+select test.throws(
+  'update public.profiles set role = ''admin''', '42501', 'user cannot change their role');
+select test.throws(
+  'update public.profiles set full_name = ''x''', '42501', 'user cannot change their name');
+select test.throws(
+  'update public.profiles set theme = ''purple''', '23514', 'only light or dark');
+reset role;
+select test.ok(
+  (select count(*) = 1 from public.profiles where theme = 'dark'),
+  'other users keep their theme');
+
 set role anon;
 select test.throws(format('select * from public.%I', name), '42501', 'anon reads ' || name)
 from unnest(array['profiles', 'proposals', 'proposal_versions', 'source_materials', 'proposal_log']) as name;

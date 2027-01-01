@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { NewProposal } from "@/components/proposal/notes-step";
 import { requireUser } from "@/lib/auth";
 import { toInput } from "@/lib/intake";
-import { ListSkeleton } from "@/components/ui/state";
+import { NewProposalSkeleton } from "@/components/skeletons";
 
 export const metadata: Metadata = { title: "New proposal · Koya Talent" };
 
@@ -12,7 +12,7 @@ export const maxDuration = 300;
 
 export default function NewProposalPage() {
   return (
-    <Suspense fallback={<ListSkeleton />}>
+    <Suspense fallback={<NewProposalSkeleton />}>
       <NewProposalContent />
     </Suspense>
   );

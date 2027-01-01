@@ -1,90 +1,119 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* The theme is a class on <html>, chosen in the app (components/theme-provider). */
+@custom-variant dark (&:is(.dark *));
 
 /*
- * Design tokens. This file is the Tailwind config (Tailwind 4 is CSS-first).
- * One neutral palette, one accent, and red for errors only.
+ * Design tokens, under shadcn's names. This file is the Tailwind config
+ * (Tailwind 4 is CSS-first). One neutral palette, one accent (primary), and
+ * red for errors only.
  */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
 
-  --canvas: #fafafa;
-  --surface: #ffffff;
-  --ink: #18181b;
-  --muted: #5f5f68;
-  --line: #e4e4e7;
-  --line-strong: #8b8b94;
-  --accent: #4338ca;
-  --accent-hover: #3730a3;
-  --accent-ink: #ffffff;
-  --accent-soft: #eef2ff;
-  --danger: #b91c1c;
-  --danger-soft: #fef2f2;
+  --background: #fafafa;
+  --foreground: #18181b;
+  --card: #ffffff;
+  --card-foreground: #18181b;
+  --popover: #ffffff;
+  --popover-foreground: #18181b;
+  --primary: #4338ca;
+  --primary-hover: #3730a3;
+  --primary-foreground: #ffffff;
+  --secondary: #eef2ff;
+  --secondary-foreground: #4338ca;
+  --muted: #e4e4e7;
+  --muted-foreground: #5f5f68;
+  --accent: #eef2ff;
+  --accent-foreground: #18181b;
+  --destructive: #b91c1c;
+  --destructive-soft: #fef2f2;
+  --border: #e4e4e7;
+  --input: #8b8b94;
+  --ring: #4338ca;
+  /* Controls come out at 6px and cards at about 8px. */
+  --radius: 0.375rem;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --canvas: #101012;
-    --surface: #19191c;
-    --ink: #ededf0;
-    --muted: #a5a5ae;
-    --line: #2e2e33;
-    --line-strong: #6b6b74;
-    --accent: #a5b4fc;
-    --accent-hover: #c7d2fe;
-    --accent-ink: #17163b;
-    --accent-soft: #25244a;
-    --danger: #fca5a5;
-    --danger-soft: #3b1618;
-  }
-}
+.dark {
+  color-scheme: dark;
 
-/* Remove Tailwind's defaults, so only the tokens below exist. */
-@theme {
-  --color-*: initial;
-  --radius-*: initial;
-  --text-*: initial;
-
-  --spacing: 0.25rem;
-
-  --radius-control: 0.375rem;
-  --radius-card: 0.5rem;
-  --radius-pill: 999px;
-
-  --text-xs: 0.75rem;
-  --text-xs--line-height: 1rem;
-  --text-sm: 0.875rem;
-  --text-sm--line-height: 1.25rem;
-  --text-base: 1rem;
-  --text-base--line-height: 1.5rem;
-  --text-xl: 1.25rem;
-  --text-xl--line-height: 1.75rem;
+  --background: #101012;
+  --foreground: #ededf0;
+  --card: #19191c;
+  --card-foreground: #ededf0;
+  --popover: #19191c;
+  --popover-foreground: #ededf0;
+  --primary: #a5b4fc;
+  --primary-hover: #c7d2fe;
+  --primary-foreground: #17163b;
+  --secondary: #25244a;
+  --secondary-foreground: #a5b4fc;
+  --muted: #2e2e33;
+  --muted-foreground: #a5a5ae;
+  --accent: #25244a;
+  --accent-foreground: #ededf0;
+  --destructive: #fca5a5;
+  --destructive-soft: #3b1618;
+  --border: #2e2e33;
+  --input: #6b6b74;
+  --ring: #a5b4fc;
 }
 
 @theme inline {
-  --color-canvas: var(--canvas);
-  --color-surface: var(--surface);
-  --color-ink: var(--ink);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
-  --color-line: var(--line);
-  --color-line-strong: var(--line-strong);
+  --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
-  --color-accent-hover: var(--accent-hover);
-  --color-accent-ink: var(--accent-ink);
-  --color-accent-soft: var(--accent-soft);
-  --color-danger: var(--danger);
-  --color-danger-soft: var(--danger-soft);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
   --font-sans: var(--font-geist-sans), system-ui, sans-serif;
+  --font-heading: var(--font-sans);
 }
 
 @layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
   body {
-    background: var(--canvas);
-    color: var(--ink);
-    font-family: var(--font-sans);
+    @apply bg-background font-sans text-foreground;
+    /* For overlays on iOS Safari, as Base UI asks. */
+    position: relative;
   }
 
   :focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--ring);
     outline-offset: 2px;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
   }
 }

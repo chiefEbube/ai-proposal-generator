@@ -1,24 +1,24 @@
 import { Suspense } from "react";
 import { AppShell } from "@/components/shell/app-shell";
 import { AppNav } from "@/components/shell/nav";
+import { ThemeSync } from "@/components/shell/theme-sync";
+import { NavSkeleton } from "@/components/skeletons";
 import { requireUser } from "@/lib/auth";
 import { navItemsFor } from "@/lib/nav";
+import { getTheme } from "@/lib/theme";
 
 async function UserNav() {
   const user = await requireUser();
+  const theme = await getTheme(user.id);
   return (
-    <AppNav
-      items={navItemsFor(user.role)}
-      userName={user.fullName}
-      roleLabel={user.role === "admin" ? "Admin" : "Salesperson"}
-    />
-  );
-}
-
-/** Holds the space while the user is read. */
-function NavPlaceholder() {
-  return (
-    <div className="h-14 shrink-0 border-b border-line bg-surface md:h-dvh md:w-60 md:border-r md:border-b-0" />
+    <>
+      <ThemeSync theme={theme} />
+      <AppNav
+        items={navItemsFor(user.role)}
+        userName={user.fullName}
+        roleLabel={user.role === "admin" ? "Admin" : "Salesperson"}
+      />
+    </>
   );
 }
 
@@ -27,7 +27,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <AppShell
       nav={
-        <Suspense fallback={<NavPlaceholder />}>
+        <Suspense fallback={<NavSkeleton />}>
           <UserNav />
         </Suspense>
       }

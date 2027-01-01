@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect } from "react";
+import { StateCard } from "@/components/state-card";
 import { Button } from "@/components/ui/button";
-import { StateCard } from "@/components/ui/state";
 
 export function ErrorState({
   error,

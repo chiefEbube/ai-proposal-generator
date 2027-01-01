@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import Form from "next/form";
+import Link from "next/link";
 import { Suspense } from "react";
 import { ProposalList } from "@/components/proposal-list";
-import { Button, ButtonLink } from "@/components/ui/button";
+import { PageHeader } from "@/components/page-header";
+import { ProposalListSkeleton } from "@/components/skeletons";
+import { StateCard } from "@/components/state-card";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { PageHeader } from "@/components/ui/page-header";
-import { ListSkeleton, StateCard } from "@/components/ui/state";
 import { requireUser } from "@/lib/auth";
 import { LIST_LIMIT, listProposals } from "@/lib/proposals";
 import { MAX_SEARCH_LENGTH, parseSearch } from "@/lib/search";
@@ -19,9 +21,13 @@ export default function ProposalsPage({
     <>
       <PageHeader
         title="Proposals"
-        action={<ButtonLink href="/proposals/new">New proposal</ButtonLink>}
+        action={
+          <Link href="/proposals/new" className={buttonVariants()}>
+            New proposal
+          </Link>
+        }
       />
-      <Suspense fallback={<ListSkeleton />}>
+      <Suspense fallback={<ProposalListSkeleton search />}>
         <Results searchParams={searchParams} />
       </Suspense>
     </>
@@ -49,7 +55,7 @@ async function Results({
           maxLength={MAX_SEARCH_LENGTH}
           className="max-w-sm"
         />
-        <Button type="submit" variant="secondary">
+        <Button type="submit" variant="outline">
           Search
         </Button>
       </Form>
@@ -60,9 +66,9 @@ async function Results({
         <StateCard
           title="No matching proposals"
           action={
-            <ButtonLink href="/proposals" variant="secondary">
+            <Link href="/proposals" className={buttonVariants({ variant: "outline" })}>
               Clear search
-            </ButtonLink>
+            </Link>
           }
         >
           Nothing matches “{search}”.
@@ -74,7 +80,7 @@ async function Results({
       )}
 
       {proposals.length === LIST_LIMIT && (
-        <p className="text-muted">
+        <p className="text-muted-foreground">
           Showing the {LIST_LIMIT} most recently updated. Search to find others.
         </p>
       )}

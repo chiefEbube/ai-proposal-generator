@@ -17,7 +17,7 @@ import {
   getReviewComment,
   getSource,
 } from "@/lib/proposals";
-import { ListSkeleton } from "@/components/ui/state";
+import { ProposalFormSkeleton } from "@/components/skeletons";
 
 export const metadata: Metadata = { title: "Proposal · Koya Talent" };
 
@@ -71,7 +71,7 @@ async function ProposalContent({ id }: { id: string }) {
         source && proposal.version === 1 ? source.suggestions : undefined
       }
     >
-      <Link href={`/log/${proposal.id}`} className="self-start text-accent underline">
+      <Link href={`/log/${proposal.id}`} className="self-start text-primary underline">
         View history
       </Link>
       {source && <SourceCard source={source} />}
@@ -84,7 +84,7 @@ export default function ProposalPage({
   params,
 }: PageProps<"/proposals/[id]">) {
   return (
-    <Suspense fallback={<ListSkeleton />}>
+    <Suspense fallback={<ProposalFormSkeleton />}>
       <ProposalRoute params={params} />
     </Suspense>
   );
