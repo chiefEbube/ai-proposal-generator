@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { intakeFields, type IntakeValues } from "@/lib/intake";
 import { readSuggestions, type Suggestions } from "@/lib/notes/suggestions";
-import type { ProposalStatus } from "@/lib/proposal-status";
+import type { ProposalDateOrder, ProposalStatus } from "@/lib/proposal-status";
 import { searchFilter } from "@/lib/search";
 import { createClient } from "@/lib/supabase/server";
 
@@ -17,41 +17,69 @@ export type ProposalRow = {
   owner?: { full_name: string } | null;
 };
 
+export type ProposalListPage = {
+  proposals: ProposalRow[];
+  hasNextPage: boolean;
+};
+
 const columns = "id, client_name, company_name, status, updated_at";
 
 // Both use the signed-in user's client, so row level security limits the rows.
 // A failed query throws: it must never look like an empty list.
 
-export async function listProposals(search: string): Promise<ProposalRow[]> {
+export async function listProposals({
+  search,
+  status,
+  sort,
+  page,
+}: {
+  search: string;
+  status?: ProposalStatus;
+  sort: ProposalDateOrder;
+  page: number;
+}): Promise<ProposalListPage> {
   const supabase = await createClient();
   let query = supabase
     .from("proposals")
-    .select(columns)
-    .order("updated_at", { ascending: false })
-    .limit(LIST_LIMIT);
+    .select(columns, { count: "exact" })
+    .order("updated_at", { ascending: sort === "oldest" })
+    .order("id", { ascending: true });
   if (search) query = query.or(searchFilter(search));
+  if (status) query = query.eq("status", status);
 
-  const { data, error } = await query;
+  const start = (page - 1) * LIST_LIMIT;
+  const { data, error, count } = await query.range(start, start + LIST_LIMIT - 1);
   if (error) {
     throw new Error(`Listing proposals failed: ${error.code} ${error.message}`);
   }
-  return data as ProposalRow[];
+  return { proposals: data as ProposalRow[], hasNextPage: (count ?? 0) > start + LIST_LIMIT };
 }
 
-/** Proposals waiting for review, longest waiting first. */
-export async function listPendingApprovals(): Promise<ProposalRow[]> {
+/** Proposals waiting for review, oldest waiting first by default. */
+export async function listPendingApprovals({
+  sort,
+  page,
+}: {
+  sort: ProposalDateOrder;
+  page: number;
+}): Promise<ProposalListPage> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("proposals")
     // approved_by also points at profiles, so name the relationship.
-    .select(`${columns}, owner:profiles!proposals_owner_id_fkey(full_name)`)
+    .select(`${columns}, owner:profiles!proposals_owner_id_fkey(full_name)`, { count: "exact" })
     .eq("status", "pending_approval")
-    .order("updated_at", { ascending: true })
-    .limit(LIST_LIMIT);
+    .order("updated_at", { ascending: sort === "oldest" })
+    .order("id", { ascending: true })
+    .range((page - 1) * LIST_LIMIT, (page - 1) * LIST_LIMIT + LIST_LIMIT - 1);
   if (error) {
     throw new Error(`Listing approvals failed: ${error.code} ${error.message}`);
   }
-  return data as unknown as ProposalRow[];
+  const start = (page - 1) * LIST_LIMIT;
+  return {
+    proposals: data as unknown as ProposalRow[],
+    hasNextPage: (count ?? 0) > start + LIST_LIMIT,
+  };
 }
 
 export type Proposal = IntakeValues & {

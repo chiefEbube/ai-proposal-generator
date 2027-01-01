@@ -1,17 +1,22 @@
 import type { Metadata } from "next";
-import Form from "next/form";
-import Link from "next/link";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { ClearListFilters, ListFilters, ListSearch } from "@/components/list-filters";
+import { ListNavigationProvider, ListResults } from "@/components/list-navigation";
+import { ListPagination } from "@/components/list-pagination";
+import { NewProposalAction } from "@/components/new-proposal-action";
 import { ProposalList } from "@/components/proposal-list";
 import { PageHeader } from "@/components/page-header";
 import { ProposalListSkeleton } from "@/components/skeletons";
 import { StateCard } from "@/components/state-card";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { requireUser } from "@/lib/auth";
-import { LIST_LIMIT, listProposals } from "@/lib/proposals";
-import { MAX_SEARCH_LENGTH, parseSearch } from "@/lib/search";
+import { listProposals } from "@/lib/proposals";
+import { parseSearch } from "@/lib/search";
+import {
+  parseListPage,
+  parseProposalDateOrder,
+  parseProposalStatus,
+} from "@/lib/proposal-status";
 
 export const metadata: Metadata = { title: "Proposals · Koya Talent" };
 
@@ -30,60 +35,51 @@ async function ProposalsContent({
 }: Pick<PageProps<"/proposals">, "searchParams">) {
   const user = await requireUser();
   if (user.role === "admin") redirect("/approvals");
-  const search = parseSearch((await searchParams).q);
-  const proposals = await listProposals(search);
+  const params = await searchParams;
+  const search = parseSearch(params.q);
+  const status = parseProposalStatus(params.status);
+  const sort = parseProposalDateOrder(params.sort);
+  const page = parseListPage(params.page);
+  const { proposals, hasNextPage } = await listProposals({ search, status, sort, page });
 
   return (
-    <>
+    <ListNavigationProvider>
       <PageHeader
         title="Proposals"
-        action={
-          <Link href="/proposals/new" className={buttonVariants()}>
-            New proposal
-          </Link>
-        }
+        action={<NewProposalAction />}
       />
-      <Form action="/proposals" role="search" className="flex gap-2">
-        <Input
-          // Remount when the URL changes, so the box matches the results.
-          key={search}
-          type="search"
-          name="q"
-          aria-label="Search by client or company"
-          placeholder="Search client or company"
-          defaultValue={search}
-          maxLength={MAX_SEARCH_LENGTH}
-          className="max-w-sm"
-        />
-        <Button type="submit" variant="outline">
-          Search
-        </Button>
-      </Form>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <ListSearch key={search} status={status} sort={sort} search={search} />
+        <ListFilters pathname="/proposals" status={status} sort={sort} search={search} />
+      </div>
 
-      {proposals.length > 0 ? (
-        <ProposalList proposals={proposals} />
-      ) : search ? (
-        <StateCard
-          title="No matching proposals"
-          action={
-            <Link href="/proposals" className={buttonVariants({ variant: "outline" })}>
-              Clear search
-            </Link>
-          }
-        >
-          Nothing matches “{search}”.
-        </StateCard>
-      ) : (
-        <StateCard title="No proposals yet">
-          Use “New proposal” to start your first one.
-        </StateCard>
-      )}
+      <ListResults label="Loading proposals…">
+        {proposals.length > 0 ? (
+          <ProposalList proposals={proposals} />
+        ) : page > 1 ? (
+          <StateCard title="No proposals on this page">
+            Go to the previous page to see earlier results.
+          </StateCard>
+        ) : search || status ? (
+          <StateCard
+            title="No matching proposals"
+            action={<ClearListFilters />}
+          >
+            {search ? `Nothing matches “${search}”.` : "No proposals match this status."}
+          </StateCard>
+        ) : (
+          <StateCard title="No proposals yet">
+            Use “New proposal” to start your first one.
+          </StateCard>
+        )}
+      </ListResults>
 
-      {proposals.length === LIST_LIMIT && (
-        <p className="text-muted-foreground">
-          Showing the {LIST_LIMIT} most recently updated. Search to find others.
-        </p>
-      )}
-    </>
+      <ListPagination
+        pathname="/proposals"
+        page={page}
+        hasNextPage={hasNextPage}
+        params={{ q: search || undefined, status, sort }}
+      />
+    </ListNavigationProvider>
   );
 }

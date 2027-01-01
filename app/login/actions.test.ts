@@ -36,7 +36,7 @@ beforeEach(() => {
     data: { user: { id: "u1" } },
     error: null,
   });
-  auth.profile.mockResolvedValue({ data: { id: "u1" }, error: null });
+  auth.profile.mockResolvedValue({ data: { id: "u1", role: "salesperson" }, error: null });
 });
 
 describe("signIn", () => {

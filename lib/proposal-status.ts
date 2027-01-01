@@ -12,6 +12,35 @@ export const proposalStatuses = {
 } as const satisfies Record<string, { label: string; tone: BadgeTone }>;
 
 export type ProposalStatus = keyof typeof proposalStatuses;
+export type ProposalDateOrder = "newest" | "oldest";
+export const proposalListFilterStatuses = [
+  "draft",
+  "pending_approval",
+  "sent",
+] as const satisfies readonly ProposalStatus[];
+
+export function parseProposalStatus(
+  value: string | string[] | undefined,
+): (typeof proposalListFilterStatuses)[number] | undefined {
+  const candidate = Array.isArray(value) ? value[0] : value;
+  return candidate && proposalListFilterStatuses.includes(candidate as (typeof proposalListFilterStatuses)[number])
+    ? candidate as (typeof proposalListFilterStatuses)[number]
+    : undefined;
+}
+
+export function parseProposalDateOrder(
+  value: string | string[] | undefined,
+  fallback: ProposalDateOrder = "newest",
+): ProposalDateOrder {
+  const candidate = Array.isArray(value) ? value[0] : value;
+  return candidate === "newest" || candidate === "oldest" ? candidate : fallback;
+}
+
+export function parseListPage(value: string | string[] | undefined): number {
+  const candidate = Array.isArray(value) ? value[0] : value;
+  const page = candidate ? Number(candidate) : 1;
+  return Number.isSafeInteger(page) && page > 0 ? page : 1;
+}
 
 /** The statuses save_proposal accepts. Everything after them is read-only. */
 export function isEditable(status: ProposalStatus) {

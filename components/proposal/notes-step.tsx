@@ -22,12 +22,14 @@ import { clearWizard, loadWizard, saveWizard, saveWizardFile } from "@/lib/notes
 
 export function NewProposal({
   userId,
+  wizardKey,
   values: defaults,
   isAdmin,
   initialDraft,
   children,
 }: {
   userId: string;
+  wizardKey?: string;
   values: IntakeInput;
   isAdmin: boolean;
   initialDraft?: {
@@ -42,7 +44,9 @@ export function NewProposal({
   children?: ReactNode;
 }) {
   const formId = useId();
-  const storageUserId = initialDraft ? `${userId}:${initialDraft.id}` : userId;
+  const storageUserId = initialDraft
+    ? `${userId}:${initialDraft.id}`
+    : `${userId}:new:${wizardKey ?? "default"}`;
   const [step, setStep] = useState<WizardStep>(() => initialDraft ? "details" : "notes");
   const [proposalId, setProposalId] = useState<string | null>(() => initialDraft?.id ?? null);
   const [proposalVersion, setProposalVersion] = useState(() => initialDraft?.version ?? 0);

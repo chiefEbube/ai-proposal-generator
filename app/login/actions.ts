@@ -28,6 +28,7 @@ export async function signIn(
     email: submitted,
     formError,
   });
+  let destination: "/proposals" | "/approvals" = "/proposals";
 
   // Log codes only: never the email address or password.
   try {
@@ -43,7 +44,7 @@ export async function signIn(
 
     const { data: profile, error: profileError } = await supabase
       .from("profiles")
-      .select("id")
+      .select("id, role")
       .eq("id", data.user.id)
       .maybeSingle();
     if (profileError || !profile) {
@@ -57,10 +58,11 @@ export async function signIn(
           : "This account has not been given access. Ask an admin.",
       );
     }
+    destination = profile.role === "admin" ? "/approvals" : "/proposals";
   } catch (error) {
     console.error("Sign-in failed", error instanceof Error ? error.name : "");
     return fail(UNAVAILABLE);
   }
 
-  redirect("/proposals");
+  redirect(destination);
 }
