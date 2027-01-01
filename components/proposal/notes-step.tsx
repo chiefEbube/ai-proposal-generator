@@ -8,11 +8,12 @@ import { createFromNotes } from "@/app/(app)/proposals/notes-actions";
 import { saveIntake } from "@/app/(app)/proposals/actions";
 import { AiWorkingDialog } from "@/components/proposal/ai-working-dialog";
 import { IntakeForm } from "@/components/proposal/intake-form";
+import { InputField } from "@/components/form-fields";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { IntakeInput } from "@/lib/intake";
+import type { IntakeErrors, IntakeInput } from "@/lib/intake";
 import { isEditable, type ProposalStatus } from "@/lib/proposal-status";
 import { FILE_TYPES } from "@/lib/notes/limits";
 import { moveWizard, notesButtonLabel, notesInputState, validateNotesFile, type WizardStep } from "@/lib/notes/wizard";
@@ -62,6 +63,7 @@ export function NewProposal({
   const [ready, setReady] = useState(false);
   const [advancePending, setAdvancePending] = useState(false);
   const [advanceFailure, setAdvanceFailure] = useState<string>();
+  const [fieldErrors, setFieldErrors] = useState<IntakeErrors>({});
 
   useEffect(() => {
     let active = true;
@@ -185,6 +187,12 @@ export function NewProposal({
               skipPending={advancePending}
               skipFailure={advanceFailure}
               failed={prefillFailed}
+              values={values}
+              fieldErrors={fieldErrors}
+              onClientFieldChange={(key, value) => {
+                setValues((current) => ({ ...current, [key]: value }));
+                setFieldErrors((current) => ({ ...current, [key]: undefined }));
+              }}
               onNotesChanged={updateNotes}
               onSkip={() => void skipNotes()}
               onNext={(id, version, found, revision) => {
@@ -203,7 +211,7 @@ export function NewProposal({
           </section>
           <section hidden={step !== "details"} aria-label="Proposal details" className="mt-10">
             <IntakeForm
-              key={proposalId ?? "new-proposal"}
+              key={`${proposalId ?? "new-proposal"}-${step}`}
               wizardFormId={formId}
               onWorkStateChange={setWorkState}
               id={proposalId}
@@ -213,6 +221,12 @@ export function NewProposal({
               isAdmin={isAdmin}
               {...(suggestions !== undefined ? { suggestions } : {})}
               onValuesChange={setValues}
+              onValidationErrorsChange={(errors) => {
+                setFieldErrors(errors);
+                if (errors.client_name || errors.client_email || errors.company_name) {
+                  setStep("notes");
+                }
+              }}
               onPrevious={() => setStep(moveWizard(step, "previous"))}
               onDraftStateChange={(id, version) => {
                 setProposalId(id);
@@ -280,6 +294,9 @@ function NotesStep({
   skipPending,
   skipFailure,
   failed,
+  values,
+  fieldErrors,
+  onClientFieldChange,
   onNotesChanged,
   onSkip,
   onNext,
@@ -292,6 +309,9 @@ function NotesStep({
   skipPending: boolean;
   skipFailure?: string;
   failed: boolean;
+  values: IntakeInput;
+  fieldErrors: IntakeErrors;
+  onClientFieldChange: (key: "client_name" | "client_email" | "company_name", value: string) => void;
   onNotesChanged: (text: string, file: File | null) => void;
   onSkip: () => void;
   onNext: (id: string, version: number, suggestions: Suggestions, revision: number) => void;
@@ -299,6 +319,7 @@ function NotesStep({
 }) {
   const fileId = useId();
   const textId = useId();
+  const clientFieldsId = useId();
   const fileInput = useRef<HTMLInputElement>(null);
   const nextButton = useRef<HTMLButtonElement>(null);
   const [text, setText] = useState(initialText);
@@ -308,6 +329,12 @@ function NotesStep({
   const [dragging, setDragging] = useState(false);
   const hasNotes = Boolean(text.trim() || file);
   const inputState = notesInputState(text, file);
+
+  useEffect(() => {
+    const key = (["client_name", "client_email", "company_name"] as const)
+      .find((field) => fieldErrors[field]);
+    if (key) document.getElementById(`${clientFieldsId}-${key}`)?.focus();
+  }, [clientFieldsId, fieldErrors]);
 
   function setNotesText(value: string) {
     setText(value);
@@ -375,6 +402,30 @@ function NotesStep({
         <h2 className="text-xl font-semibold tracking-tight">Add meeting notes</h2>
         <p className="mt-1 text-sm text-muted-foreground">Optional. Use notes to pre-fill proposal details.</p>
       </header>
+
+      <section aria-labelledby={`${clientFieldsId}-title`} className="flex flex-col gap-4">
+        <h3 id={`${clientFieldsId}-title`} className="text-sm font-semibold">Client details</h3>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {([
+            ["client_name", "Client name", "text"],
+            ["client_email", "Client email", "email"],
+            ["company_name", "Company name", "text"],
+          ] as const).map(([key, label, type]) => (
+            <InputField
+              key={key}
+              id={`${clientFieldsId}-${key}`}
+              name={key}
+              type={type}
+              label={<>{label}<span aria-hidden="true" className="text-destructive"> *</span></>}
+              value={values[key]}
+              error={fieldErrors[key]}
+              aria-required="true"
+              autoComplete="off"
+              onChange={(event) => onClientFieldChange(key, event.target.value)}
+            />
+          ))}
+        </div>
+      </section>
 
       <div className="flex flex-col gap-5">
         <div>

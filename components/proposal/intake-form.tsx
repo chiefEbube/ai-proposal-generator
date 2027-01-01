@@ -42,7 +42,6 @@ import {
 } from "@/lib/proposal-status";
 
 const groups: { title: string; keys: IntakeKey[] }[] = [
-  { title: "Client", keys: ["client_name", "client_email", "company_name"] },
   { title: "The call", keys: ["date_of_call", "salesperson_name"] },
   {
     title: "Proposal",
@@ -75,6 +74,7 @@ type Props = {
   /** Called after a wizard draft is saved or created. */
   onDraftStateChange?: (id: string, version: number, values: IntakeInput) => void;
   onValuesChange?: (values: IntakeInput) => void;
+  onValidationErrorsChange?: (errors: IntakeErrors) => void;
   onWizardComplete?: () => void;
   /** Return to meeting notes while keeping the intake fields mounted. */
   onPrevious?: () => void;
@@ -158,6 +158,7 @@ export function IntakeForm(props: Props) {
   /** Marks the fields and returns the id of the first one. */
   function markErrors(found: IntakeErrors) {
     setErrors(found);
+    props.onValidationErrorsChange?.(found);
     setFailure("Not saved. Correct the fields marked below.");
     const first = intakeFields.find(({ key }) => found[key]);
     return first ? `${uid}-${first.key}` : null;

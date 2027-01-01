@@ -32,8 +32,18 @@ function proposal(input: Record<string, string> = {}, overrides = {}) {
   return renderProposal(result.values, { ...content, ...overrides });
 }
 
+const details = {
+  client: "Adaeze Okafor",
+  company: "Lagos Foods",
+  preparedBy: "Tunde Bello",
+  callDate: "30 December 2026",
+  reference: "KT-2027-3F9A2C v2",
+  issued: "15 January 2027",
+  validUntil: "14 February 2027",
+};
+
 async function pages(input: Parameters<typeof renderProposalPdf>[0]) {
-  const pdf = await renderProposalPdf(input);
+  const pdf = await renderProposalPdf(input, details);
   const document = await getDocumentProxy(new Uint8Array(pdf));
   const { text } = await extractText(document, { mergePages: false });
   return text;
@@ -48,6 +58,10 @@ describe("renderProposalPdf", () => {
       expect(page).toContain(`Page ${i + 1} of ${found.length}`),
     );
     const all = flat(found);
+    // The reference is on every page, the dates on the first.
+    found.forEach((page) => expect(page).toContain(details.reference));
+    expect(found[0]).toContain("Valid until");
+    expect(found[0]).toContain(details.validUntil);
     expect(all).toContain("₦2,500,000");
     expect(all).toContain("Deliverable 45:");
     expect(all).toContain("Final deliverable marker");
@@ -82,6 +96,7 @@ describe("renderProposalPdf", () => {
   it("refuses characters the font cannot display, naming them", async () => {
     const result = renderProposalPdf(
       proposal({}, { project_scope: "Launch 🎉 in 東京" }),
+      details,
     );
     await expect(result).rejects.toThrow(UnsupportedCharactersError);
     await expect(result).rejects.toThrow("🎉 東 京");

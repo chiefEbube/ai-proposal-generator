@@ -369,21 +369,6 @@ export function ProposalWorkspace(props: Props) {
                 submitting again.
               </p>
             )}
-            {props.gaps.length > 0 && (
-              <Card>
-                <CardContent className="flex flex-col gap-2">
-                  <h2 className="font-medium">Gaps to fill</h2>
-                  <ul className="list-disc pl-5">
-                    {props.gaps.map((gap, index) => (
-                      <li key={index}>
-                        <span className="font-medium">{gap.section}:</span>{" "}
-                        {gap.question}
-                      </li>
-                    ))}
-                  </ul>
-                </CardContent>
-              </Card>
-            )}
             {before.map(fieldCard)}
             <SectionEditor content={props.content} />
             {after.map(fieldCard)}

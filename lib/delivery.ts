@@ -6,6 +6,7 @@ import {
   proposalEmail,
   sendProposalEmail,
 } from "@/lib/email/proposal-email";
+import { proposalDetails } from "@/lib/pdf/details";
 import { renderProposalPdf } from "@/lib/pdf/proposal-pdf";
 import { contentSchema } from "@/lib/proposal/content";
 import { renderProposal } from "@/lib/proposal/template";
@@ -69,7 +70,10 @@ export async function deliver(context: Context): Promise<DeliveryResult> {
   let pdf: Buffer;
   try {
     const content = contentSchema.parse(proposal.content);
-    pdf = await renderProposalPdf(renderProposal(proposal, content));
+    pdf = await renderProposalPdf(
+      renderProposal(proposal, content),
+      proposalDetails(proposal),
+    );
     const { error } = await admin.storage
       .from(BUCKET)
       .upload(path, pdf, { contentType: "application/pdf", upsert: true });

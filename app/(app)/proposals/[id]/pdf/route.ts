@@ -1,4 +1,5 @@
 import { requireUser } from "@/lib/auth";
+import { proposalDetails } from "@/lib/pdf/details";
 import { renderProposalPdf, UnsupportedCharactersError } from "@/lib/pdf/proposal-pdf";
 import { isEditable } from "@/lib/proposal-status";
 import { contentSchema } from "@/lib/proposal/content";
@@ -51,7 +52,10 @@ export async function GET(
       return refuse(422, "The generated proposal could not be read. Generate it again.");
     }
 
-    const pdf = await renderProposalPdf(renderProposal(proposal, content.data));
+    const pdf = await renderProposalPdf(
+      renderProposal(proposal, content.data),
+      proposalDetails(proposal),
+    );
     return new Response(new Uint8Array(pdf), {
       headers: {
         "Content-Type": "application/pdf",

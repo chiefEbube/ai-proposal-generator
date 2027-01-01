@@ -23,7 +23,8 @@ const content = {
 function stored(overrides = {}) {
   const result = validateIntake(toInput({ company_name: "Ọjà (Lagos)" }));
   if (!result.ok) throw new Error("bad fixture");
-  return { ...result.values, status: "draft", content, ...overrides };
+  const row = { id: "3f9a2c10-0000-4000-8000-000000000000", version: 1 };
+  return { ...result.values, ...row, status: "draft", content, ...overrides };
 }
 const get = () =>
   GET(new Request("http://test/"), { params: Promise.resolve({ id: "p1" }) });

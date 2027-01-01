@@ -19,9 +19,9 @@ export type ProposalDocument = {
 
 const p = (text: string): Block => ({ type: "paragraph", text });
 const h = (text: string): Block => ({ type: "subheading", text });
-const or = (value: string | null) => value?.trim() || TO_BE_CONFIRMED;
+export const or = (value: string | null) => value?.trim() || TO_BE_CONFIRMED;
 
-function longDate(value: string | null) {
+export function longDate(value: string | null) {
   if (!value) return TO_BE_CONFIRMED;
   return new Intl.DateTimeFormat("en-GB", {
     dateStyle: "long",

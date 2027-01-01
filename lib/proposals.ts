@@ -64,6 +64,7 @@ export type Proposal = IntakeValues & {
   updated_at: string;
   last_error: string | null;
   sent_at: string | null;
+  approved_at: string | null;
 };
 
 /** Null when it does not exist or this user may not see it. */
@@ -84,6 +85,7 @@ export async function getProposal(id: string): Promise<Proposal | null> {
         "updated_at",
         "last_error",
         "sent_at",
+        "approved_at",
         ...intakeFields.map((f) => f.key),
       ].join(),
     )
