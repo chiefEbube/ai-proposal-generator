@@ -64,7 +64,7 @@ export async function listPendingApprovals({
   page: number;
 }): Promise<ProposalListPage> {
   const supabase = await createClient();
-  const { data, error } = await supabase
+  const { data, error, count } = await supabase
     .from("proposals")
     // approved_by also points at profiles, so name the relationship.
     .select(`${columns}, owner:profiles!proposals_owner_id_fkey(full_name)`, { count: "exact" })

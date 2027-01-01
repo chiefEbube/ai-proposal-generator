@@ -35,7 +35,7 @@ async function NewProposalContent({
       userId={user.id}
       wizardKey={wizardKey}
       values={toInput({ salesperson_name: user.fullName })}
-      isAdmin={user.role === "admin"}
+      isAdmin={false}
     />
   );
 }
